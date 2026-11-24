@@ -21,7 +21,7 @@ local HistoryBase = class.new("History"):extends(Subscribable)({
 		inst._count = inst._count or 0
 	end,
 	methods = {
-		push = function(self, entry)
+		emit = function(self, entry)
 			local tail = ((self._head - 1 + self._count) % self.capacity) + 1
 			self._buf[tail] = entry
 			if self._count == self.capacity then
@@ -66,7 +66,7 @@ local HistoryBase = class.new("History"):extends(Subscribable)({
 				return
 			end
 			self._unsub = self._source:weak_subscribe(function(state)
-				self:push(state)
+				self:emit(state)
 			end)
 		end,
 	},

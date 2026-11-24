@@ -1,8 +1,7 @@
 ---@class ReadyAware<T> : Subscribable<T>
 ---@field on_ready fun(self, cb: fun(state: T))
 
----@class ReadyAwareInternal<T> : ReadyAware<T>
----@field push fun(self, state: T)
+---@class ReadyAwareInternal<T> : ReadyAware<T>, SubscribableInternal<T>
 
 local class = require("continuity.class")
 local Subscribable = require("continuity.class.subscribable")
@@ -21,7 +20,7 @@ local ReadyAware = class.new("ReadyAware"):extends(Subscribable)({
 				self._ready_cbs[#self._ready_cbs + 1] = cb
 			end
 		end,
-		push = function(self, state)
+		emit = function(self, state)
 			self.state = state
 			if not self._ready then
 				self._ready = true

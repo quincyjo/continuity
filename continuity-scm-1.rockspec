@@ -39,6 +39,7 @@ build = {
 		["continuity.media.backends.mpd"] = "lua/continuity/media/backends/mpd.lua",
 		["continuity.media.backends.mpris"] = "lua/continuity/media/backends/mpris.lua",
 		["continuity.class"] = "lua/continuity/class/init.lua",
+		["continuity.class.emitter"] = "lua/continuity/class/emitter.lua",
 		["continuity.class.subscribable"] = "lua/continuity/class/subscribable.lua",
 		["continuity.class.controllable"] = "lua/continuity/class/controllable.lua",
 		["continuity.class.readyaware"] = "lua/continuity/class/readyaware.lua",

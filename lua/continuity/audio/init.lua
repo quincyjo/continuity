@@ -192,14 +192,14 @@ local function rebind(handle, id, new_state, meta, collection_inst, collection_d
 		handle.state = collection_handle.state
 
 		handle._bound_unsub = collection_handle:subscribe(function(s)
-			handle:push(s)
+			handle:emit(s)
 		end)
 
 		handle._bound_control_unsub = collection_handle:on_control(function(s)
 			handle:control_event(s)
 		end)
 
-		handle:push(handle.state)
+		handle:emit(handle.state)
 	else
 		-- Same device. State changes propagate via the collection forwarder.
 		-- Only explicitly notify if metadata changed.
@@ -207,7 +207,7 @@ local function rebind(handle, id, new_state, meta, collection_inst, collection_d
 		if handle.name ~= new_name or handle.description ~= new_desc then
 			handle.name = new_name
 			handle.description = new_desc
-			handle:push(handle.state)
+			handle:emit(handle.state)
 		end
 	end
 end

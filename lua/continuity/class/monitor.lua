@@ -13,7 +13,7 @@
 ---@field stop  fun()
 ---@field protected backend?   MonitorBackend<T>
 ---@field protected configure  fun(self, opts: O): MonitorBackend<T> Resolve configuration to a backend.
----@field protected on_update? fun(self, state, T): T Hook to modify state before it is pushed.
+---@field protected on_update? fun(self, state, T): T Hook to modify state before it is emitted.
 ---@field protected cleanup?   fun(self) Cleanup after stop.
 
 local gears = require("gears")
@@ -42,7 +42,7 @@ Monitor = class.new("Monitor"):extends(Subscribable)({
 					if inst.on_update then
 						state = inst:on_update(state)
 					end
-					inst:push(state)
+					inst:emit(state)
 				end)
 			end
 		end

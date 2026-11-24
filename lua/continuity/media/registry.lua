@@ -157,7 +157,7 @@ function registry.new()
 							local src = r:get(self._source_id)
 							if src then
 								src.state.position = pos
-								self:push(pos)
+								self:emit(pos)
 							end
 						end)
 					end
@@ -403,7 +403,7 @@ function registry.new()
 		local pos_only = false
 		if partial_state.position ~= nil then
 			pos_only = is_position_only(partial_state, flags)
-			source.position:push(partial_state.position)
+			source.position:emit(partial_state.position)
 		end
 
 		-- Material change: Observable fires per-source _subs and collection on_updated callbacks.

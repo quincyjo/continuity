@@ -177,7 +177,7 @@ describe("Observable", function()
 				item_a:subscribe(function()
 					sub_fired = true
 				end)
-				item_a:push("anything")
+				item_a:emit("anything")
 				assert.is_true(sub_fired)
 			end)
 

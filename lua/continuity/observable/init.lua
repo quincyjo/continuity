@@ -149,7 +149,7 @@ Observable.MT = {
 			if not item then
 				return false
 			end
-			item:push(state)
+			item:emit(state)
 			self._on_updated_cbs:fire(item)
 			if self._debounced_timers_added[id] then
 				for _, t in pairs(self._debounced_timers_added[id]) do

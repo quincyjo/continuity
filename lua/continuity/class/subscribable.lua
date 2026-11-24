@@ -1,34 +1,20 @@
----@class Subscribable<T>
----@field subscribe      fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun()
----@field weak_subscribe fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun()
----@field state          T
----@field map            fun(self, map: fun(state: T): `S`): Subscribable<`S`>
+---@class Subscribable<T> : Emitter<T>
+---@field state T
+---@field map   fun(self, map: fun(state: T): `S`): Subscribable<`S`>
 
----@class SubscribableInternal<T> : Subscribable<T>
----@field push fun(self, state: T)
+---@class SubscribableInternal<T> : Subscribable<T>, EmitterInternal<T>
 
 local class = require("continuity.class")
-local Subscriptions = require("continuity.util.subscriptions")
+local Emitter = require("continuity.class.emitter")
 
 ---@type CombinableClass<SubscribableInternal>
 local Subscribable
-Subscribable = class.new("Subscribable")({
-	init = function(inst)
-		inst._subs = Subscriptions()
-	end,
-	teardown = function(inst)
-		Subscriptions.teardown(inst._subs)
-	end,
+Subscribable = class.new("Subscribable"):extends(Emitter)({
 	methods = {
-		subscribe = function(self, cb, opts)
-			return self._subs:add(cb, opts)
-		end,
-		weak_subscribe = function(self, cb, opts)
-			return self._subs:weak_add(cb, opts)
-		end,
-		push = function(self, state)
+		emit = function(self, state)
 			self.state = state
-			self._subs:fire(state)
+			---@diagnostic disable-next-line: invisible
+			return Emitter._methods.emit(self, state)
 		end,
 		map = function(self, map_fn)
 			local init_state

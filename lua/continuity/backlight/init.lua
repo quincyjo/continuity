@@ -133,7 +133,7 @@ local function _on_device_added(info)
 	handle.id = info.id
 	handle.steps = info.steps
 	---@cast handle ReadyAwareInternal<BacklightUpdate>
-	handle:push({ brightness = info.brightness, raw = info.raw })
+	handle:emit({ brightness = info.brightness, raw = info.raw })
 	observable:add(handle)
 end
 
