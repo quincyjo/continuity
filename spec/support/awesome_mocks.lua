@@ -51,18 +51,27 @@ _gears_mod = {
 			_opts = opts,
 			again_count = 0,
 			stopped = false,
-			start = function(_self) end,
+			started = opts and opts.autostart or false,
+			start = function(self)
+				self.started = true
+			end,
 			stop = function(self)
 				self.stopped = true
+				self.started = false
 			end,
 			again = function(self)
 				self.again_count = self.again_count + 1
+				self.started = true
 			end,
 			-- test-only: manually trigger the timer callback.
 			-- No-ops if stop() has been called, matching real AwesomeWM semantics.
+			-- A single_shot timer stops itself once it fires, matching real AwesomeWM.
 			fire = function(self)
 				if self.stopped then
 					return
+				end
+				if self._opts and self._opts.single_shot then
+					self.started = false
 				end
 				if self._opts and self._opts.callback then
 					self._opts.callback()

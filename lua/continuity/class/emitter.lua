@@ -4,7 +4,10 @@
 ---@field map            fun(self, map: fun(state: T): `S`): Emitter<`S`>
 
 ---@class EmitterInternal<T> : Emitter<T>
----@field emit fun(self, ...: T)
+---@field emit  fun(self, ...: T)
+---@field flush fun(self, cb?: fun()) Wait for any in-flight debounced subscription to resolve naturally, then
+---tears itself down and calls `cb` if one was given or does so immediately if nothing is pending. KNOWN GAP:
+---calling `flush` on a `map()`-derived Emitter always resolves immediately regardless of upstream pending state.
 
 local class = require("continuity.class")
 local Subscriptions = require("continuity.util.subscriptions")
@@ -27,6 +30,9 @@ Emitter = class.new("Emitter")({
 		end,
 		emit = function(self, ...)
 			self._subs:fire(...)
+		end,
+		flush = function(self, cb)
+			self._subs:flush(cb)
 		end,
 		map = function(self, map_fn)
 			return Emitter({

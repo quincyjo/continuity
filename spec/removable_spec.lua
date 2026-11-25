@@ -31,6 +31,23 @@ describe("Removable", function()
 			inst.removal:emit("dev-1")
 			assert.equals(1, count)
 		end)
+
+		it(
+			"fires a debounced subscriber exactly once, via its own window, with teardown deferred until then",
+			function()
+				local gears = require("gears")
+				gears._created = {}
+				local inst = Removable({ id = "dev-1" })
+				local received
+				inst.removal:subscribe(function(id)
+					received = id
+				end, { debounce = 0.05 })
+				Removable.teardown(inst)
+				assert.is_nil(received)
+				gears._created[1]:fire()
+				assert.equals("dev-1", received)
+			end
+		)
 	end)
 
 	describe("deprecated on_removed/weak_on_removed", function()

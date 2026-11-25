@@ -2,9 +2,14 @@
 ---@field add      fun(self, cb: T): fun() Registers a callback.
 ---@field weak_add fun(self, cb: T): fun() Registers callback weakly.
 ---@field fire     fun(self, ...)          Fire a debounced event.
+---@field bounce   fun(self, ...) Re-arm an *already in-flight* pending event with a new value; a no-op if
+---nothing is currently pending (never starts a timer that isn't already running).
+---@field flush    fun(self, cb: fun()) Wait for a pending event to resolve naturally (its own window elapsing),
+---then calls `cb`; calls `cb` immediately if nothing is pending.
 ---@field cancel   fun(self) Cancel all debounced events.
 ---@field is_empty  boolean Getter for if there are no subscriptions.
 ---@field non_empty boolean Getter for if there are any subscriptions.
+---@field pending   boolean Getter for whether a delivery is currently scheduled (timer in-flight).
 
 ---@diagnostic disable: deprecated
 local unpack = unpack or table.unpack
@@ -24,6 +29,10 @@ end
 
 function getters.non_empty(self)
 	return not not (next(self._strong) or next(self._weak))
+end
+
+function getters.pending(self)
+	return self._timer.started
 end
 
 --- Eagerly clear the pool once its last subscriber unsubscribes: there is
@@ -62,6 +71,29 @@ function methods.fire(self, ...)
 	self._timer:again()
 end
 
+--- Re-arm an already in-flight pending event with a new value. Never starts a
+--- timer that isn't already running — a pool with nothing pending (never
+--- fired, or already delivered) is left alone.
+function methods.bounce(self, ...)
+	if not self._timer.started then
+		return
+	end
+	self._event = { ... }
+	self._timer:again()
+end
+
+--- Wait for a pending event to resolve on its own (the subscriber's actual
+--- debounce window elapsing), then call `cb`. Does not force delivery. Calls
+--- `cb` immediately if nothing is currently pending. Safe to call more than
+--- once while a delivery is pending — every caller's `cb` is kept and called.
+function methods.flush(self, cb)
+	if self._timer.started then
+		self._flush_cbs[#self._flush_cbs + 1] = cb
+	else
+		cb()
+	end
+end
+
 function methods.cancel(self)
 	self._timer:stop()
 end
@@ -88,6 +120,7 @@ function DebouncedSubscriptions.new(debounce, when_empty)
 		_strong = {},
 		_weak = setmetatable({}, { __mode = "k" }),
 		_when_empty = when_empty,
+		_flush_cbs = {},
 	}, DebouncedSubscriptions.MT)
 	debounced._timer = gears.timer({
 		timeout = debounce,
@@ -98,13 +131,20 @@ function DebouncedSubscriptions.new(debounce, when_empty)
 				if when_empty then
 					when_empty()
 				end
-				return
+			else
+				for cb in pairs(debounced._strong) do
+					cb(unpack(debounced._event))
+				end
+				for cb in pairs(debounced._weak) do
+					cb(unpack(debounced._event))
+				end
 			end
-			for cb in pairs(debounced._strong) do
-				cb(unpack(debounced._event))
-			end
-			for cb in pairs(debounced._weak) do
-				cb(unpack(debounced._event))
+			if #debounced._flush_cbs > 0 then
+				local flush_cbs = debounced._flush_cbs
+				debounced._flush_cbs = {}
+				for _, flush_cb in ipairs(flush_cbs) do
+					flush_cb()
+				end
 			end
 		end,
 	})

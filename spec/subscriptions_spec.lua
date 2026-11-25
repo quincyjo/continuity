@@ -363,6 +363,175 @@ describe("Subscriptions", function()
 		end)
 	end)
 
+	describe("bounce", function()
+		local gears
+
+		before_each(function()
+			gears = require("gears")
+			gears._created = {}
+		end)
+
+		it("re-arms an in-flight debounced pool with a new value", function()
+			local subs = Subscriptions()
+			local received
+			subs:add(function(v)
+				received = v
+			end, { debounce = 0.3 })
+			subs:fire("first")
+			subs:bounce("second")
+			gears._created[1]:fire()
+			assert.equals("second", received)
+		end)
+
+		it("does not touch non-debounced subscribers", function()
+			local subs = Subscriptions()
+			local strong_called = false
+			subs:add(function()
+				strong_called = true
+			end)
+			subs:add(function() end, { debounce = 0.3 })
+			subs:fire("x")
+			subs:bounce("y")
+			assert.is_true(strong_called)
+			-- bounce never invokes the non-debounced strong cb a second time on its own.
+		end)
+
+		it("does nothing when no debounced pool is pending", function()
+			local subs = Subscriptions()
+			subs:add(function() end, { debounce = 0.3 })
+			assert.has_no.errors(function()
+				subs:bounce("x")
+			end)
+			assert.equals(0, gears._created[1].again_count)
+		end)
+
+		it("is a safe no-op with no debounced subscribers at all", function()
+			local subs = Subscriptions()
+			subs:add(function() end)
+			assert.has_no.errors(function()
+				subs:bounce("x")
+			end)
+		end)
+	end)
+
+	describe("flush", function()
+		local gears
+
+		before_each(function()
+			gears = require("gears")
+			gears._created = {}
+		end)
+
+		it("calls cb immediately when nothing is pending", function()
+			local subs = Subscriptions()
+			local called = false
+			subs:flush(function()
+				called = true
+			end)
+			assert.is_true(called)
+		end)
+
+		it("waits for a pending debounced pool to deliver naturally before calling cb", function()
+			local subs = Subscriptions()
+			local received
+			local flushed = false
+			subs:add(function(v)
+				received = v
+			end, { debounce = 0.3 })
+			subs:fire("x")
+			subs:flush(function()
+				flushed = true
+			end)
+			assert.is_false(flushed)
+			gears._created[1]:fire()
+			assert.equals("x", received)
+			assert.is_true(flushed)
+		end)
+
+		it("waits for all pending pools, not just the first", function()
+			local subs = Subscriptions()
+			local flushed = false
+			subs:add(function() end, { debounce = 0.3 })
+			subs:add(function() end, { debounce = 0.5 })
+			subs:fire("x")
+			subs:flush(function()
+				flushed = true
+			end)
+			assert.is_false(flushed)
+			gears._created[1]:fire()
+			assert.is_false(flushed)
+			gears._created[2]:fire()
+			assert.is_true(flushed)
+		end)
+
+		it("rejects add/weak_add/fire/bounce only while a flush is still pending", function()
+			local subs = Subscriptions()
+			subs:add(function() end, { debounce = 0.3 })
+			subs:fire("x")
+			subs:flush(function() end)
+
+			-- Still pending (the debounce window hasn't elapsed) -- closing is in effect.
+			local count = 0
+			local unsub = subs:add(function()
+				count = count + 1
+			end)
+			subs:weak_add(function()
+				count = count + 1
+			end)
+			subs:fire("y")
+			subs:bounce("z")
+			assert.equals(0, count)
+			assert.is_function(unsub)
+			assert.has_no.errors(unsub)
+
+			-- Once the pending delivery resolves, flush tears itself down and reopens.
+			gears._created[1]:fire()
+			subs:add(function()
+				count = count + 1
+			end)
+			subs:fire()
+			assert.equals(1, count)
+		end)
+
+		it(
+			"tears itself down once resolved, so the instance is reusable again — immediately, when nothing was pending",
+			function()
+				local subs = Subscriptions()
+				local flushed = false
+				subs:flush(function()
+					flushed = true
+				end)
+				assert.is_true(flushed)
+
+				local count = 0
+				subs:add(function()
+					count = count + 1
+				end)
+				subs:fire("x")
+				assert.equals(1, count)
+			end
+		)
+
+		it("tears itself down once resolved, so the instance is reusable again — after a pending delivery", function()
+			local subs = Subscriptions()
+			local received
+			subs:add(function(v)
+				received = v
+			end, { debounce = 0.3 })
+			subs:fire("x")
+			subs:flush(function() end)
+			gears._created[1]:fire()
+			assert.equals("x", received)
+
+			local count = 0
+			subs:add(function()
+				count = count + 1
+			end)
+			subs:fire("y")
+			assert.equals(1, count)
+		end)
+	end)
+
 	describe("set semantics", function()
 		it("add with the same cb twice fires the callback once", function()
 			local subs = Subscriptions()
@@ -465,6 +634,21 @@ describe("Subscriptions", function()
 		it("leaves the instance reusable for new subscriptions", function()
 			local subs = Subscriptions()
 			subs:add(function() end)
+			Subscriptions.teardown(subs)
+			local count = 0
+			subs:add(function()
+				count = count + 1
+			end)
+			subs:fire()
+			assert.equals(1, count)
+		end)
+
+		it("resets closing from a still-pending flush, so a direct teardown leaves the instance reusable", function()
+			local subs = Subscriptions()
+			subs:add(function() end, { debounce = 0.3 })
+			subs:fire("x")
+			subs:flush(function() end)
+			-- Still pending -- bypassed by a direct teardown instead of waiting for flush to resolve.
 			Subscriptions.teardown(subs)
 			local count = 0
 			subs:add(function()

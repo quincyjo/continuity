@@ -87,6 +87,55 @@ describe("Emitter", function()
 		end)
 	end)
 
+	describe("flush", function()
+		local gears
+
+		before_each(function()
+			gears = require("gears")
+			gears._created = {}
+		end)
+
+		it("calls cb immediately when nothing is pending", function()
+			local inst = Emitter({})
+			local called = false
+			inst:flush(function()
+				called = true
+			end)
+			assert.is_true(called)
+		end)
+
+		it("works with no cb at all, and leaves the instance reusable afterward", function()
+			local inst = Emitter({})
+			assert.has_no.errors(function()
+				inst:flush()
+			end)
+			local count = 0
+			inst:subscribe(function()
+				count = count + 1
+			end)
+			inst:emit("x")
+			assert.equals(1, count)
+		end)
+
+		it("waits for a pending debounced subscriber to deliver naturally before calling cb", function()
+			local inst = Emitter({})
+			local received
+			local flushed = false
+			inst:subscribe(function(s)
+				received = s
+			end, { debounce = 0.05 })
+			inst:emit("x")
+			inst:flush(function()
+				flushed = true
+			end)
+			assert.is_false(flushed)
+			assert.is_nil(received)
+			gears._created[1]:fire()
+			assert.equals("x", received)
+			assert.is_true(flushed)
+		end)
+	end)
+
 	describe("map", function()
 		it("returns a new Emitter with no state", function()
 			local inst = Emitter({})

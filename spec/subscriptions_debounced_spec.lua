@@ -187,6 +187,95 @@ describe("DebouncedSubscriptions", function()
 		end)
 	end)
 
+	describe("bounce", function()
+		it("does nothing when nothing is pending", function()
+			debounced:add(function() end)
+			debounced:bounce("x")
+			assert.equals(0, timer().again_count)
+		end)
+
+		it("re-arms an in-flight timer with a new value", function()
+			local received
+			debounced:add(function(v)
+				received = v
+			end)
+			debounced:fire("first")
+			debounced:bounce("second")
+			assert.equals(2, timer().again_count)
+			assert.is_nil(received)
+			timer():fire()
+			assert.equals("second", received)
+		end)
+
+		it("does not revive a timer that has already delivered", function()
+			local calls = 0
+			debounced:add(function()
+				calls = calls + 1
+			end)
+			debounced:fire("x")
+			timer():fire()
+			assert.equals(1, calls)
+			debounced:bounce("y")
+			assert.equals(1, timer().again_count)
+			assert.equals(1, calls)
+		end)
+	end)
+
+	describe("flush", function()
+		it("calls cb immediately when nothing is pending", function()
+			local called = false
+			debounced:flush(function()
+				called = true
+			end)
+			assert.is_true(called)
+		end)
+
+		it("defers cb until the timer delivers naturally, when something is pending", function()
+			local received
+			local flushed = false
+			debounced:add(function(v)
+				received = v
+			end)
+			debounced:fire("x")
+			debounced:flush(function()
+				flushed = true
+			end)
+			assert.is_false(flushed)
+			assert.is_nil(received)
+			timer():fire()
+			assert.equals("x", received)
+			assert.is_true(flushed)
+		end)
+
+		it(
+			"calls every caller's cb, not just the most recent, when flush is called more than once while pending",
+			function()
+				local flushed_a, flushed_b = false, false
+				debounced:add(function() end)
+				debounced:fire("x")
+				debounced:flush(function()
+					flushed_a = true
+				end)
+				debounced:flush(function()
+					flushed_b = true
+				end)
+				timer():fire()
+				assert.is_true(flushed_a)
+				assert.is_true(flushed_b)
+			end
+		)
+
+		it("does not force delivery before the window elapses", function()
+			local called = false
+			debounced:add(function()
+				called = true
+			end)
+			debounced:fire("x")
+			debounced:flush(function() end)
+			assert.is_false(called)
+		end)
+	end)
+
 	describe("is_empty / non_empty", function()
 		it("is empty with no subscribers", function()
 			assert.is_true(debounced.is_empty)

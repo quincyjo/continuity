@@ -1,8 +1,6 @@
 ---@class Removable
----@field id      string
----@field removal Emitter<string> Fires exactly once, with `id`, as part of teardown. KNOWN GAP: a subscriber
----registered with `{ debounce = N }` will never fire — teardown cancels the pending debounced pool rather than
----flushing it, so the one guaranteed event is lost. No `Subscriptions:flush()` primitive exists at this point.
+---@field id              string
+---@field removal         Emitter<string> Fires exactly once, with `id`, as part of teardown.
 ---@field on_removed      fun(self, cb: fun(id: string)): fun() Deprecated; use `self.removal:subscribe`.
 ---@field weak_on_removed fun(self, cb: fun(id: string)): fun() Deprecated; use `self.removal:weak_subscribe`.
 
@@ -17,7 +15,7 @@ Removable = class.new("Removable")({
 	end,
 	teardown = function(inst)
 		inst.removal:emit(inst.id)
-		class.of(inst.removal).teardown(inst.removal)
+		inst.removal:flush()
 	end,
 	methods = {
 		on_removed = function(self, cb)

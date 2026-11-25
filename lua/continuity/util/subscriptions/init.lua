@@ -6,6 +6,10 @@
 ---@field weak_add  fun(self, cb: T, opts?: SubscriptionOpts): fun() Registers callback weakly.
 ---@field debounced fun(self, debounce: number): DebouncedSubscriptions<T>
 ---@field fire      fun(self, ...) Fire an event, notifying all callbacks.
+---@field bounce    fun(self, ...) Deliver a new value to every *already in-flight* debounced pool.
+---@field flush     fun(self, cb?: fun()) Close this instance (further `add`/`weak_add`/`fire`/`bounce` become
+---no-ops) and wait for every currently in-flight debounced pool to resolve naturally. Once resolved
+---(immediately, if nothing was pending), tears itself down then calls `cb` if one was given.
 ---@field cancel    fun(self) Cancel all debounced events.
 ---@field is_empty  boolean Getter for if there are no subscriptions.
 ---@field non_empty boolean Getter for if there are any subscriptions.
@@ -23,6 +27,7 @@ Subscriptions = class.new("Subscriptions")({
 		inst._debounced = {}
 		inst._strong = {}
 		inst._weak = setmetatable({}, { __mode = "k" })
+		inst._closing = false
 	end,
 	teardown = function(inst)
 		for _, debounced in pairs(inst._debounced) do
@@ -31,6 +36,7 @@ Subscriptions = class.new("Subscriptions")({
 		inst._debounced = {}
 		inst._strong = {}
 		inst._weak = setmetatable({}, { __mode = "k" })
+		inst._closing = false
 	end,
 	methods = {
 		debounced = function(self, debounce)
@@ -44,6 +50,9 @@ Subscriptions = class.new("Subscriptions")({
 			return debounced
 		end,
 		add = function(self, cb, opts)
+			if self._closing then
+				return function() end
+			end
 			if not opts or not opts.debounce then
 				self._strong[cb] = true
 				return function()
@@ -54,6 +63,9 @@ Subscriptions = class.new("Subscriptions")({
 			end
 		end,
 		weak_add = function(self, cb, opts)
+			if self._closing then
+				return function() end
+			end
 			if not opts or not opts.debounce then
 				self._weak[cb] = true
 				return function()
@@ -64,6 +76,9 @@ Subscriptions = class.new("Subscriptions")({
 			end
 		end,
 		fire = function(self, ...)
+			if self._closing then
+				return
+			end
 			for cb in pairs(self._strong) do
 				cb(...)
 			end
@@ -73,6 +88,33 @@ Subscriptions = class.new("Subscriptions")({
 			for _, debounced in pairs(self._debounced) do
 				debounced:fire(...)
 			end
+		end,
+		bounce = function(self, ...)
+			if self._closing then
+				return
+			end
+			for _, debounced in pairs(self._debounced) do
+				debounced:bounce(...)
+			end
+		end,
+		flush = function(self, cb)
+			self._closing = true
+			local remaining = 1 -- held until the loop below finishes, so a synchronous
+			-- resolution mid-loop can't tear down before every pool has been asked to flush
+			local function done()
+				remaining = remaining - 1
+				if remaining == 0 then
+					Subscriptions.teardown(self)
+					if cb then
+						cb()
+					end
+				end
+			end
+			for _, debounced in pairs(self._debounced) do
+				remaining = remaining + 1
+				debounced:flush(done)
+			end
+			done()
 		end,
 		cancel = function(self)
 			for _, debounced in pairs(self._debounced) do
