@@ -36,7 +36,7 @@ Subscriptions = class.new("Subscriptions")({
 		inst._debounced = {}
 		inst._strong = {}
 		inst._weak = setmetatable({}, { __mode = "k" })
-		inst._closing = false
+		inst._closing = true
 	end,
 	methods = {
 		debounced = function(self, debounce)

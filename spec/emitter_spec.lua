@@ -104,7 +104,7 @@ describe("Emitter", function()
 			assert.is_true(called)
 		end)
 
-		it("works with no cb at all, and leaves the instance reusable afterward", function()
+		it("works with no cb at all", function()
 			local inst = Emitter({})
 			assert.has_no.errors(function()
 				inst:flush()
@@ -114,7 +114,7 @@ describe("Emitter", function()
 				count = count + 1
 			end)
 			inst:emit("x")
-			assert.equals(1, count)
+			assert.equals(0, count)
 		end)
 
 		it("waits for a pending debounced subscriber to deliver naturally before calling cb", function()
@@ -199,7 +199,7 @@ describe("Emitter", function()
 			assert.equals(0, count)
 		end)
 
-		it("leaves the instance reusable for new subscriptions", function()
+		it("closes the pool to new subscriptions", function()
 			local inst = Emitter({})
 			Emitter.teardown(inst)
 			local count = 0
@@ -207,7 +207,7 @@ describe("Emitter", function()
 				count = count + 1
 			end)
 			inst:emit("x")
-			assert.equals(1, count)
+			assert.equals(0, count)
 		end)
 	end)
 

@@ -29,7 +29,7 @@ describe("Controllable", function()
 			assert.equals(0, count)
 		end)
 
-		it("teardown leaves the instance reusable for new subscriptions", function()
+		it("teardown closes the subscriptions pool", function()
 			local m = make()
 			Controllable.teardown(m)
 			local count = 0
@@ -37,7 +37,7 @@ describe("Controllable", function()
 				count = count + 1
 			end)
 			m:control_event({})
-			assert.equals(1, count)
+			assert.equals(0, count)
 		end)
 	end)
 

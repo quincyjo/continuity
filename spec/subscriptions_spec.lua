@@ -464,7 +464,7 @@ describe("Subscriptions", function()
 			assert.is_true(flushed)
 		end)
 
-		it("rejects add/weak_add/fire/bounce only while a flush is still pending", function()
+		it("closes while a flush is still pending", function()
 			local subs = Subscriptions()
 			subs:add(function() end, { debounce = 0.3 })
 			subs:fire("x")
@@ -484,35 +484,32 @@ describe("Subscriptions", function()
 			assert.is_function(unsub)
 			assert.has_no.errors(unsub)
 
-			-- Once the pending delivery resolves, flush tears itself down and reopens.
 			gears._created[1]:fire()
+
 			subs:add(function()
 				count = count + 1
 			end)
 			subs:fire()
-			assert.equals(1, count)
+			assert.equals(0, count)
 		end)
 
-		it(
-			"tears itself down once resolved, so the instance is reusable again — immediately, when nothing was pending",
-			function()
-				local subs = Subscriptions()
-				local flushed = false
-				subs:flush(function()
-					flushed = true
-				end)
-				assert.is_true(flushed)
+		it("tears itself down mmediately, when nothing was pending", function()
+			local subs = Subscriptions()
+			local flushed = false
+			subs:flush(function()
+				flushed = true
+			end)
+			assert.is_true(flushed)
 
-				local count = 0
-				subs:add(function()
-					count = count + 1
-				end)
-				subs:fire("x")
-				assert.equals(1, count)
-			end
-		)
+			local count = 0
+			subs:add(function()
+				count = count + 1
+			end)
+			subs:fire("x")
+			assert.equals(0, count)
+		end)
 
-		it("tears itself down once resolved, so the instance is reusable again — after a pending delivery", function()
+		it("tears itself down once a pending delivery is resolved", function()
 			local subs = Subscriptions()
 			local received
 			subs:add(function(v)
@@ -528,7 +525,7 @@ describe("Subscriptions", function()
 				count = count + 1
 			end)
 			subs:fire("y")
-			assert.equals(1, count)
+			assert.equals(0, count)
 		end)
 	end)
 
@@ -631,7 +628,7 @@ describe("Subscriptions", function()
 			assert.is_false(called)
 		end)
 
-		it("leaves the instance reusable for new subscriptions", function()
+		it("closes the pool to new subscriptions", function()
 			local subs = Subscriptions()
 			subs:add(function() end)
 			Subscriptions.teardown(subs)
@@ -640,22 +637,7 @@ describe("Subscriptions", function()
 				count = count + 1
 			end)
 			subs:fire()
-			assert.equals(1, count)
-		end)
-
-		it("resets closing from a still-pending flush, so a direct teardown leaves the instance reusable", function()
-			local subs = Subscriptions()
-			subs:add(function() end, { debounce = 0.3 })
-			subs:fire("x")
-			subs:flush(function() end)
-			-- Still pending -- bypassed by a direct teardown instead of waiting for flush to resolve.
-			Subscriptions.teardown(subs)
-			local count = 0
-			subs:add(function()
-				count = count + 1
-			end)
-			subs:fire()
-			assert.equals(1, count)
+			assert.equals(0, count)
 		end)
 	end)
 end)
