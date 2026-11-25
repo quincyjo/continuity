@@ -175,6 +175,20 @@ describe("Emitter", function()
 			inst:emit(4)
 			assert.equals(10, received)
 		end)
+
+		it("the relay survives GC as long as the caller retains the mapped instance", function()
+			local inst = Emitter({})
+			local mapped = inst:map(function(s)
+				return s .. "!"
+			end)
+			collectgarbage("collect")
+			local received
+			mapped:subscribe(function(s)
+				received = s
+			end)
+			inst:emit("hello")
+			assert.equals("hello!", received)
+		end)
 	end)
 
 	describe("init", function()
