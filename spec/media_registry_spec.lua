@@ -1099,56 +1099,11 @@ describe("registry", function()
 			registrar.add("src:1", "source", { title = "Track" })
 		end)
 
-		it("opts = nil behaves identically to non-debounced (fires immediately)", function()
-			local called = 0
-			reg:on_updated(function()
-				called = called + 1
-			end, nil)
-			registrar.update("src:1", { title = "Updated" })
-			assert.equals(1, called)
-			assert.equals(0, #gears_mod._created) -- no timer created
-		end)
-
-		it("debounced callback not called immediately on update", function()
-			local called = false
-			reg:on_updated(function()
-				called = true
-			end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "Updated" })
-			assert.is_false(called)
-		end)
-
-		it("debounced callback fires after timer with latest state", function()
-			local received
-			reg:on_updated(function(s)
-				received = s
-			end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "First" })
-			registrar.update("src:1", { title = "Second" })
-			-- two updates -> one timer (reset via :again()), not two timers
-			assert.equals(1, #gears_mod._created)
-			gears_mod._created[1]:fire()
-			assert.is_not_nil(received)
-			assert.equals("Second", received.state.title)
-		end)
-
-		it("two debounced subscriptions with different intervals fire independently", function()
-			local calls_a, calls_b = 0, 0
-			reg:on_updated(function()
-				calls_a = calls_a + 1
-			end, { debounce = 0.1 })
-			reg:on_updated(function()
-				calls_b = calls_b + 1
-			end, { debounce = 0.5 })
-			registrar.update("src:1", { title = "X" })
-			assert.equals(2, #gears_mod._created) -- one timer per subscription
-			gears_mod._created[1]:fire()
-			assert.equals(1, calls_a)
-			assert.equals(0, calls_b)
-			gears_mod._created[2]:fire()
-			assert.equals(1, calls_a)
-			assert.equals(1, calls_b)
-		end)
+		-- Generic debounce mechanics (timer reuse, independent intervals, opts=nil, immediate/debounced
+		-- coexistence, cancellation on remove) are KeyedEmitter's/Subscriptions' own contract now --
+		-- covered by spec/keyed_emitter_spec.lua and spec/subscriptions_spec.lua. What's left here is
+		-- registry's own routing decisions upstream of Observable: the position-only bypass and the
+		-- empty-partial-state guard.
 
 		it("position-only update when no timer pending: no timer started", function()
 			local called = false
@@ -1162,11 +1117,16 @@ describe("registry", function()
 
 		it("position-only update when timer pending: does not reset the timer", function()
 			reg:on_updated(function() end, { debounce = 0.2 })
+			local received
+			reg:on_updated(function(s)
+				received = s
+			end, { debounce = 0.2 })
 			registrar.update("src:1", { title = "X" }) -- non-position: creates timer
 			assert.equals(1, #gears_mod._created)
-			local t = gears_mod._created[1]
-			registrar.update("src:1", { position = 99.0 }) -- position-only: must NOT call :again()
-			assert.equals(0, t.again_count)
+			registrar.update("src:1", { position = 99.0 }) -- position-only: must not touch Observable
+			assert.equals(1, #gears_mod._created) -- no second timer
+			gears_mod._created[1]:fire()
+			assert.equals("X", received.state.title) -- delivered state is from the real update, unaffected
 		end)
 
 		it("empty partial_state is a no-op: no callbacks fired, no timer started", function()
@@ -1177,40 +1137,6 @@ describe("registry", function()
 			registrar.update("src:1", {})
 			assert.equals(0, #gears_mod._created)
 			assert.is_false(called)
-		end)
-
-		it("non-position update resets an already-pending timer via :again()", function()
-			reg:on_updated(function() end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "First" }) -- creates timer
-			local t = gears_mod._created[1]
-			registrar.update("src:1", { title = "Second" }) -- must call :again(), not create new timer
-			assert.equals(1, t.again_count)
-			assert.equals(1, #gears_mod._created) -- still only one timer instance
-		end)
-
-		it("source removal stops pending timer and callback does not fire after remove", function()
-			local called = false
-			reg:on_updated(function()
-				called = true
-			end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "X" })
-			local t = gears_mod._created[1]
-			registrar.remove("src:1")
-			assert.is_true(t.stopped)
-			-- Simulate OS timer race: timer fires after source was removed.
-			-- The callback guard (observable:get(id) nil check) suppresses the call.
-			t:fire()
-			assert.is_false(called)
-		end)
-
-		it("non-debounced subscriptions unaffected when debounced ones coexist", function()
-			local immediate_calls = 0
-			reg:on_updated(function()
-				immediate_calls = immediate_calls + 1
-			end)
-			reg:on_updated(function() end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "X" })
-			assert.equals(1, immediate_calls)
 		end)
 	end)
 

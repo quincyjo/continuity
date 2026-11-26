@@ -639,5 +639,142 @@ describe("Subscriptions", function()
 			subs:fire()
 			assert.equals(0, count)
 		end)
+
+		it("calls on_closed when teardown runs", function()
+			local called = false
+			local subs = Subscriptions({
+				on_closed = function()
+					called = true
+				end,
+			})
+			Subscriptions.teardown(subs)
+			assert.is_true(called)
+		end)
+	end)
+
+	describe("single_shot", function()
+		local gears
+
+		before_each(function()
+			gears = require("gears")
+			gears._created = {}
+		end)
+
+		it("closes itself after an immediate fire, calling on_closed", function()
+			local closed = false
+			local subs = Subscriptions({
+				single_shot = true,
+				on_closed = function()
+					closed = true
+				end,
+			})
+			local count = 0
+			subs:add(function()
+				count = count + 1
+			end)
+			subs:fire("x")
+			assert.equals(1, count)
+			assert.is_true(closed)
+
+			subs:fire("y")
+			assert.equals(1, count)
+		end)
+
+		it("does not close until a pending debounced delivery resolves naturally", function()
+			local closed = false
+			local subs = Subscriptions({
+				single_shot = true,
+				on_closed = function()
+					closed = true
+				end,
+			})
+			local received
+			subs:add(function(v)
+				received = v
+			end, { debounce = 0.3 })
+			subs:fire("x")
+			assert.is_false(closed)
+			assert.is_nil(received)
+
+			gears._created[1]:fire()
+			assert.equals("x", received)
+			assert.is_true(closed)
+		end)
+
+		it("a second fire before the debounce resolves still only delivers once, with the latest value", function()
+			local subs = Subscriptions({ single_shot = true })
+			local received = {}
+			subs:add(function(v)
+				received[#received + 1] = v
+			end, { debounce = 0.3 })
+			subs:fire("x")
+			subs:fire("y")
+			gears._created[1]:fire()
+			assert.same({ "y" }, received)
+		end)
+
+		it("calls on_closed exactly once, even after multiple fires before resolution", function()
+			local closed_count = 0
+			local subs = Subscriptions({
+				single_shot = true,
+				on_closed = function()
+					closed_count = closed_count + 1
+				end,
+			})
+			subs:add(function() end, { debounce = 0.3 })
+			subs:fire("x")
+			subs:fire("y")
+			subs:fire("z")
+			gears._created[1]:fire()
+			assert.equals(1, closed_count)
+		end)
+
+		it("without single_shot, keeps delivering indefinitely", function()
+			local subs = Subscriptions()
+			local count = 0
+			subs:add(function()
+				count = count + 1
+			end)
+			subs:fire("x")
+			subs:fire("y")
+			assert.equals(2, count)
+		end)
+
+		it("a second fire does not re-invoke an immediate subscriber while a debounced one is still pending", function()
+			local immediate_count = 0
+			local debounced_received = {}
+			local subs = Subscriptions({ single_shot = true })
+			subs:add(function()
+				immediate_count = immediate_count + 1
+			end)
+			subs:add(function(v)
+				debounced_received[#debounced_received + 1] = v
+			end, { debounce = 0.3 })
+			subs:fire("x")
+			assert.equals(1, immediate_count)
+			subs:fire("y") -- debounced pool still pending; must refresh it, not re-fire immediate
+			assert.equals(1, immediate_count)
+			gears._created[1]:fire()
+			assert.same({ "y" }, debounced_received)
+		end)
+
+		it("a later fire does not restart a different duration's timer that already resolved", function()
+			local short_count = 0
+			local long_received = {}
+			local subs = Subscriptions({ single_shot = true })
+			subs:add(function()
+				short_count = short_count + 1
+			end, { debounce = 0.1 })
+			subs:add(function(v)
+				long_received[#long_received + 1] = v
+			end, { debounce = 0.5 })
+			subs:fire("x")
+			gears._created[1]:fire() -- the short duration resolves; its timer is now stopped
+			assert.equals(1, short_count)
+			subs:fire("y") -- the long duration is still pending; must not restart the short one
+			assert.equals(1, short_count)
+			gears._created[2]:fire()
+			assert.same({ "y" }, long_received)
+		end)
 	end)
 end)

@@ -326,6 +326,34 @@ describe("Observable", function()
 					gears._created[1]:fire()
 					assert.equals(0, count)
 				end)
+
+				it("does not refire after it already settled, even after further updates", function()
+					local count = 0
+					obs:on_added(function()
+						count = count + 1
+					end, { debounce = 0.05 })
+					obs:add(make_item("a"))
+					gears._created[1]:fire()
+					assert.equals(1, count)
+					obs:update("a", { v = 2 })
+					obs:update("a", { v = 3 })
+					assert.equals(1, #gears._created) -- no new timer; the id's pool is tombstoned, not reused
+					assert.equals(1, count)
+				end)
+
+				it("removing then re-adding the same id fires a fresh notification", function()
+					local received = {}
+					obs:on_added(function(item)
+						received[#received + 1] = item.id
+					end, { debounce = 0.05 })
+					obs:add(make_item("a"))
+					gears._created[1]:fire()
+					assert.same({ "a" }, received)
+					obs:remove("a")
+					obs:add(make_item("a"))
+					gears._created[2]:fire()
+					assert.same({ "a", "a" }, received)
+				end)
 			end)
 		end)
 

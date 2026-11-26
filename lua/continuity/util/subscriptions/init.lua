@@ -1,6 +1,13 @@
 ---@class SubscriptionOpts
 ---@field debounce? number  seconds; nil or absent -> immediate (no debounce)
 
+---@class SubscriptionsOpts
+---@field single_shot? boolean When true, the instance closes itself after completing its first even. A second
+---`fire` before any pending delivery resolves still only delivers once, but will update the value and bounce
+---any pending debounced subscribers.
+---@field on_closed? fun() Called once, when the instance closes via `teardown`, `flush` resolving, or
+---completing a single shot delivery.
+
 ---@class Subscriptions<T> A collection of subscriptions to an event.
 ---@field add       fun(self, cb: T, opts?: SubscriptionOpts): fun() Registers a callback.
 ---@field weak_add  fun(self, cb: T, opts?: SubscriptionOpts): fun() Registers callback weakly.
@@ -16,18 +23,20 @@
 
 ---@class SubscriptionsClass : CombinableClass<Subscriptions>
 ---@field debounced DebouncedSubscriptionsClass
----@overload fun(): Subscriptions
+---@overload fun(opts?: SubscriptionsOpts): Subscriptions
 
 local class = require("continuity.class")
 
 ---@type SubscriptionsClass
 local Subscriptions
+
 Subscriptions = class.new("Subscriptions")({
 	init = function(inst)
 		inst._debounced = {}
 		inst._strong = {}
 		inst._weak = setmetatable({}, { __mode = "k" })
 		inst._closing = false
+		inst._flush_cbs = {}
 	end,
 	teardown = function(inst)
 		for _, debounced in pairs(inst._debounced) do
@@ -37,6 +46,9 @@ Subscriptions = class.new("Subscriptions")({
 		inst._strong = {}
 		inst._weak = setmetatable({}, { __mode = "k" })
 		inst._closing = true
+		if inst.on_closed then
+			inst.on_closed()
+		end
 	end,
 	methods = {
 		debounced = function(self, debounce)
@@ -77,6 +89,12 @@ Subscriptions = class.new("Subscriptions")({
 		end,
 		fire = function(self, ...)
 			if self._closing then
+				if not self.single_shot then
+					return
+				end
+				for _, debounced in pairs(self._debounced) do
+					debounced:bounce(...)
+				end
 				return
 			end
 			for cb in pairs(self._strong) do
@@ -88,6 +106,9 @@ Subscriptions = class.new("Subscriptions")({
 			for _, debounced in pairs(self._debounced) do
 				debounced:fire(...)
 			end
+			if self.single_shot then
+				self:flush()
+			end
 		end,
 		bounce = function(self, ...)
 			if self._closing then
@@ -98,6 +119,14 @@ Subscriptions = class.new("Subscriptions")({
 			end
 		end,
 		flush = function(self, cb)
+			if cb then
+				self._flush_cbs[#self._flush_cbs + 1] = cb
+			end
+			if self._closing then
+				-- Already waiting (either from an earlier flush() call, or because single_shot's
+				-- fire already started the wait) -- our cb is queued above; nothing else to do.
+				return
+			end
 			self._closing = true
 			local remaining = 1 -- held until the loop below finishes, so a synchronous
 			-- resolution mid-loop can't tear down before every pool has been asked to flush
@@ -105,8 +134,10 @@ Subscriptions = class.new("Subscriptions")({
 				remaining = remaining - 1
 				if remaining == 0 then
 					Subscriptions.teardown(self)
-					if cb then
-						cb()
+					local cbs = self._flush_cbs
+					self._flush_cbs = {}
+					for _, flush_cb in ipairs(cbs) do
+						flush_cb()
 					end
 				end
 			end
