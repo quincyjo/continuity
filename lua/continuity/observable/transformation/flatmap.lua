@@ -18,13 +18,13 @@ function Flatmap.new(observable, mapper)
 	local ids_map = {}
 
 	local function wrap(item)
-		if not item.on_removed then
+		if not item.removal then
 			return Wrapped(item)
 		end
 		return item
 	end
 
-	local function on_added(observed)
+	local function on_addition(observed)
 		local outputs = mapper(observed)
 		local ids = {}
 		for _, output in ipairs(outputs) do
@@ -35,7 +35,7 @@ function Flatmap.new(observable, mapper)
 		ids_map[observed.id] = ids
 	end
 
-	local function on_updated(observed)
+	local function on_update(observed)
 		local new_outputs = mapper(observed)
 		local old_ids = ids_map[observed.id] or {}
 
@@ -63,7 +63,7 @@ function Flatmap.new(observable, mapper)
 		ids_map[observed.id] = new_ids
 	end
 
-	local function on_removed(id)
+	local function on_removal(id)
 		for output_id in pairs(ids_map[id] or {}) do
 			self:remove(output_id)
 		end
@@ -71,9 +71,9 @@ function Flatmap.new(observable, mapper)
 	end
 
 	return Transformation.new(observable, self, {
-		on_added = on_added,
-		on_updated = on_updated,
-		on_removed = on_removed,
+		on_addition = on_addition,
+		on_update = on_update,
+		on_removal = on_removal,
 	})
 end
 

@@ -18,19 +18,19 @@ function Map.new(observable, mapper)
 	local id_map = {}
 
 	local function wrap(item)
-		if not item.on_removed then
+		if not item.removal then
 			return Wrapped(item)
 		end
 		return item
 	end
 
-	local function on_added(observed)
+	local function on_addition(observed)
 		local output = wrap(mapper(observed))
 		self:add(output)
 		id_map[observed.id] = output.id
 	end
 
-	local function on_updated(observed)
+	local function on_update(observed)
 		local new = mapper(observed)
 		local old_id = id_map[observed.id]
 		if new.id == old_id then
@@ -42,15 +42,15 @@ function Map.new(observable, mapper)
 		end
 	end
 
-	local function on_removed(id)
+	local function on_removal(id)
 		self:remove(id_map[id])
 		id_map[id] = nil
 	end
 
 	return Transformation.new(observable, self, {
-		on_added = on_added,
-		on_updated = on_updated,
-		on_removed = on_removed,
+		on_addition = on_addition,
+		on_update = on_update,
+		on_removal = on_removal,
 	})
 end
 

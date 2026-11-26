@@ -5,6 +5,7 @@
 
 ---@class ControllableInternal<T> : Controllable<T>
 ---@field control_event fun(self, state: T) Deprecated; use `self.actions:emit`.
+---@field actions       EmitterInternal<T>
 
 local class = require("continuity.class")
 local Emitter = require("continuity.class.emitter")

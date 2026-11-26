@@ -66,26 +66,32 @@ local function make_mock_registry()
 		_removed_cbs = {},
 		_playback_cbs = {},
 	}
-	r.on_added = function(_, cb)
-		r._added_cbs[#r._added_cbs + 1] = cb
-	end
-	r.on_updated = function(_, cb)
-		r._updated_cbs[#r._updated_cbs + 1] = cb
-	end
-	r.on_removed = function(_, cb)
-		r._removed_cbs[#r._removed_cbs + 1] = cb
-	end
+	r.additions = {
+		subscribe = function(_, cb)
+			r._added_cbs[#r._added_cbs + 1] = cb
+		end,
+	}
+	r.updates = {
+		subscribe = function(_, cb)
+			r._updated_cbs[#r._updated_cbs + 1] = cb
+		end,
+	}
+	r.removals = {
+		subscribe = function(_, cb)
+			r._removed_cbs[#r._removed_cbs + 1] = cb
+		end,
+	}
 	r.on_playback_action = function(cb)
 		r._playback_cbs[#r._playback_cbs + 1] = cb
 	end
 	r.fire_updated = function(s)
 		for _, cb in ipairs(r._updated_cbs) do
-			cb(s)
+			cb(s.id, s)
 		end
 	end
 	r.fire_added = function(s)
 		for _, cb in ipairs(r._added_cbs) do
-			cb(s)
+			cb(s.id, s)
 		end
 	end
 	r.fire_removed = function(id)

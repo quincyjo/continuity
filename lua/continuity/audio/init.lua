@@ -195,8 +195,8 @@ local function rebind(handle, id, new_state, meta, collection_inst, collection_d
 			handle:emit(s)
 		end)
 
-		handle._bound_control_unsub = collection_handle:on_control(function(s)
-			handle:control_event(s)
+		handle._bound_control_unsub = collection_handle.actions:subscribe(function(s)
+			handle.actions:emit(s)
 		end)
 
 		handle:emit(handle.state)

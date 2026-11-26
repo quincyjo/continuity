@@ -214,7 +214,8 @@ function registry.new()
 			for _, cb in ipairs(state.on_playback_action_cbs) do
 				cb(src, action)
 			end
-			src:control_event(src.state)
+			---@cast src MediaSource|ControllableInternal<MediaState>
+			src.actions:emit(src.state)
 		end
 		local volume
 		if vol_executor and flags.can_set_volume then

@@ -10,13 +10,13 @@ local Filter = {}
 function Filter.new(observable, predicate)
 	local self = Observable({})
 
-	local function on_added(observed)
+	local function on_addition(observed)
 		if predicate(observed) then
 			self:add(observed)
 		end
 	end
 
-	local function on_updated(observed)
+	local function on_update(observed)
 		local was_passing = self.items[observed.id] ~= nil
 		local is_passing = predicate(observed)
 		if was_passing and is_passing then
@@ -31,7 +31,7 @@ function Filter.new(observable, predicate)
 		end
 	end
 
-	local function on_removed(id)
+	local function on_removal(id)
 		if self.items[id] then
 			self.items[id] = nil
 			---@diagnostic disable-next-line: undefined-field
@@ -40,9 +40,9 @@ function Filter.new(observable, predicate)
 	end
 
 	return Transformation.new(observable, self, {
-		on_added = on_added,
-		on_updated = on_updated,
-		on_removed = on_removed,
+		on_addition = on_addition,
+		on_update = on_update,
+		on_removal = on_removal,
 	})
 end
 

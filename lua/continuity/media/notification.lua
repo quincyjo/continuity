@@ -396,9 +396,13 @@ function notification.new(registry, setup_opts)
 		end
 	end
 
-	registry:on_added(n.on_source_updated)
-	registry:on_updated(n.on_source_updated)
-	registry:on_removed(n.on_source_removed)
+	registry.additions:subscribe(function(_, source)
+		n.on_source_updated(source)
+	end)
+	registry.updates:subscribe(function(_, source)
+		n.on_source_updated(source)
+	end)
+	registry.removals:subscribe(n.on_source_removed)
 	registry.on_playback_action(n.on_playback_action)
 
 	return n
