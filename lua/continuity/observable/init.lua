@@ -1,10 +1,10 @@
 ---@generic T: Subscribable, Removable
 ---@class Observable<T>
----@field additions       KeyedEmitter<T> Fires `(id, item)` when an item is added, at most once per `id` lifespan.
+---@field additions       KeyedEmitter<string, T> Fires `(id, item)` when an item is added, at most once per `id` lifespan.
 ---If `id` is removed and then added again, a separate event will be observed. If the item is removed before a
 ---subscriber's debounce has elapsed, no event will be observed for that item.
----@field updates         KeyedEmitter<T> Fires `(id, item)` on every update.
----@field removals        KeyedEmitter<nil> Fires `(id, nil)` when an item is removed, at most once per `id` lifespan.
+---@field updates         KeyedEmitter<string, T> Fires `(id, item)` on every update.
+---@field removals        KeyedEmitter<string, nil> Fires `(id, nil)` when an item is removed, at most once per `id` lifespan.
 ---If `id` is added and then removed again, a separate event will be observed. If the item is added and removed again
 ---before a subscriber's debounce has elapsed, no event will be observed for that item.
 ---@field on_added        fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.additions:subscribe`.

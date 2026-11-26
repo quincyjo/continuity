@@ -2,13 +2,13 @@
 ---@field single_shot? boolean When true, guarantees at most once delivery per key. That key can only
 ---emit again once it has been cleared.
 
----@class KeyedEmitter<T> : Emitter<T>
----@field subscribe      fun(self, cb: fun(id: string, thing: T), opts?: SubscriptionOpts): fun()
----@field weak_subscribe fun(self, cb: fun(id: string, thing: T), opts?: SubscriptionOpts): fun()
+---@class KeyedEmitter<K, V> : Emitter<V>
+---@field subscribe      fun(self, cb: fun(id: K, thing: V), opts?: SubscriptionOpts): fun()
+---@field weak_subscribe fun(self, cb: fun(id: K, thing: V), opts?: SubscriptionOpts): fun()
 
----@class KeyedEmitterInternal<T> : KeyedEmitter<T>, EmitterInternal<T>
----@field emit  fun(self, id: string, thing: T)
----@field clear fun(self, id: string) Cancels any pending (not-yet-delivered) state for `id` and removes it,
+---@class KeyedEmitterInternal<K, V> : KeyedEmitter<K, V>, EmitterInternal<V>
+---@field emit  fun(self, id: K, thing: V)
+---@field clear fun(self, id: K) Cancels any pending (not-yet-delivered) state for `id` and removes it,
 ---leaving the `id` available to be claimed again. Safe no-op if `id` has no pool.
 
 local class = require("continuity.class")
