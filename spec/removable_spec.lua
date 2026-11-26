@@ -53,23 +53,31 @@ describe("Removable", function()
 	describe("deprecated on_removed/weak_on_removed", function()
 		it("on_removed delegates to removal:subscribe", function()
 			local inst = Removable({ id = "dev-1" })
-			local received
+			local via_shim, via_removal
 			inst:on_removed(function(id)
-				received = id
+				via_shim = id
+			end)
+			inst.removal:subscribe(function(id)
+				via_removal = id
 			end)
 			Removable.teardown(inst)
-			assert.equals("dev-1", received)
+			assert.equals("dev-1", via_shim)
+			assert.equals(via_shim, via_removal)
 		end)
 
 		it("weak_on_removed delegates to removal:weak_subscribe", function()
 			local inst = Removable({ id = "dev-1" })
-			local received
+			local via_shim, via_removal
 			local cb = function(id)
-				received = id
+				via_shim = id
 			end
 			inst:weak_on_removed(cb)
+			inst.removal:weak_subscribe(function(id)
+				via_removal = id
+			end)
 			Removable.teardown(inst)
-			assert.equals("dev-1", received)
+			assert.equals("dev-1", via_shim)
+			assert.equals(via_shim, via_removal)
 		end)
 	end)
 end)

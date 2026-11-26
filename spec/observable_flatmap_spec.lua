@@ -12,7 +12,7 @@ describe("Observable", function()
 			obs, add, update, remove = make_observable()
 		end)
 
-		describe("on_added", function()
+		describe("additions", function()
 			it("fires once per output item", function()
 				local flat = obs:flatmap(function(item)
 					return {
@@ -21,7 +21,7 @@ describe("Observable", function()
 					}
 				end)
 				local fired = {}
-				flat:on_added(function(item)
+				flat.additions:subscribe(function(_, item)
 					fired[#fired + 1] = item.id
 				end)
 
@@ -35,7 +35,7 @@ describe("Observable", function()
 					return { { id = item.id .. "_1", state = item.state } }
 				end)
 				local fired
-				flat:on_added(function(item)
+				flat.additions:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -43,7 +43,7 @@ describe("Observable", function()
 
 				assert.is_not_nil(fired)
 				assert.is_function(fired.subscribe)
-				assert.is_function(fired.on_removed)
+				assert.is_not_nil(fired.removal)
 			end)
 
 			it("fires separately for each source item", function()
@@ -51,7 +51,7 @@ describe("Observable", function()
 					return { make_item(item.id .. "_1", item.state) }
 				end)
 				local count = 0
-				flat:on_added(function()
+				flat.additions:subscribe(function()
 					count = count + 1
 				end)
 
@@ -62,8 +62,8 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_updated", function()
-			it("fires on_updated for output ids present in both old and new", function()
+		describe("updates", function()
+			it("fires updates for output ids present in both old and new", function()
 				local item_a = make_item("a", { "x", "y" })
 				local flat = obs:flatmap(function(item)
 					local result = {}
@@ -75,7 +75,7 @@ describe("Observable", function()
 				add(item_a)
 
 				local updated_ids = {}
-				flat:on_updated(function(item)
+				flat.updates:subscribe(function(_, item)
 					updated_ids[#updated_ids + 1] = item.id
 				end)
 
@@ -90,7 +90,7 @@ describe("Observable", function()
 				assert.is_true(found)
 			end)
 
-			it("fires on_removed for output ids dropped from new mapping", function()
+			it("fires removals for output ids dropped from new mapping", function()
 				local item_a = make_item("a", { "x", "y" })
 				local flat = obs:flatmap(function(item)
 					local result = {}
@@ -102,7 +102,7 @@ describe("Observable", function()
 				add(item_a)
 
 				local removed_ids = {}
-				flat:on_removed(function(id)
+				flat.removals:subscribe(function(id)
 					removed_ids[#removed_ids + 1] = id
 				end)
 
@@ -112,7 +112,7 @@ describe("Observable", function()
 				assert.equals("y", removed_ids[1])
 			end)
 
-			it("fires on_added for output ids new in updated mapping", function()
+			it("fires additions for output ids new in updated mapping", function()
 				local item_a = make_item("a", { "x" })
 				local flat = obs:flatmap(function(item)
 					local result = {}
@@ -124,7 +124,7 @@ describe("Observable", function()
 				add(item_a)
 
 				local added_ids = {}
-				flat:on_added(function(item)
+				flat.additions:subscribe(function(_, item)
 					added_ids[#added_ids + 1] = item.id
 				end)
 
@@ -134,7 +134,7 @@ describe("Observable", function()
 				assert.equals("z", added_ids[1])
 			end)
 
-			it("does not fire on_added or on_removed for unchanged ids", function()
+			it("does not fire additions or removals for unchanged ids", function()
 				local item_a = make_item("a", { "x", "y" })
 				local flat = obs:flatmap(function(item)
 					local result = {}
@@ -146,10 +146,10 @@ describe("Observable", function()
 				add(item_a)
 
 				local add_count, remove_count = 0, 0
-				flat:on_added(function()
+				flat.additions:subscribe(function()
 					add_count = add_count + 1
 				end)
-				flat:on_removed(function()
+				flat.removals:subscribe(function()
 					remove_count = remove_count + 1
 				end)
 
@@ -160,7 +160,7 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_removed", function()
+		describe("removals", function()
 			it("fires for each output item when source is removed", function()
 				local flat = obs:flatmap(function(item)
 					return {
@@ -171,7 +171,7 @@ describe("Observable", function()
 				add(make_item("a", 1))
 
 				local removed_ids = {}
-				flat:on_removed(function(id)
+				flat.removals:subscribe(function(id)
 					removed_ids[#removed_ids + 1] = id
 				end)
 
@@ -188,7 +188,7 @@ describe("Observable", function()
 				add(make_item("b", 2))
 
 				local removed_ids = {}
-				flat:on_removed(function(id)
+				flat.removals:subscribe(function(id)
 					removed_ids[#removed_ids + 1] = id
 				end)
 

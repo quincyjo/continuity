@@ -14,12 +14,12 @@ describe("Observable", function()
 		end)
 
 		describe("First strategy (default)", function()
-			it("on_added fires with the first item added for a key", function()
+			it("additions fires with the first item added for a key", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end)
 				local fired
-				unique:on_added(function(item)
+				unique.additions:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -34,10 +34,10 @@ describe("Observable", function()
 					return item.state
 				end)
 				local added_count, updated_count = 0, 0
-				unique:on_added(function()
+				unique.additions:subscribe(function()
 					added_count = added_count + 1
 				end)
-				unique:on_updated(function()
+				unique.updates:subscribe(function()
 					updated_count = updated_count + 1
 				end)
 
@@ -48,14 +48,14 @@ describe("Observable", function()
 				assert.equals(0, updated_count)
 			end)
 
-			it("on_removed fires when the only item for a key is removed", function()
+			it("removals fires when the only item for a key is removed", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end)
 				add(make_item("a1", "alpha"))
 
 				local removed_key
-				unique:on_removed(function(key)
+				unique.removals:subscribe(function(key)
 					removed_key = key
 				end)
 
@@ -64,7 +64,7 @@ describe("Observable", function()
 				assert.equals("alpha", removed_key)
 			end)
 
-			it("on_updated fires with the second item when the first is removed", function()
+			it("updates fires with the second item when the first is removed", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end)
@@ -72,7 +72,7 @@ describe("Observable", function()
 				add(make_item("a2", "alpha"))
 
 				local fired
-				unique:on_updated(function(item)
+				unique.updates:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -90,10 +90,10 @@ describe("Observable", function()
 				add(make_item("a2", "alpha"))
 
 				local called = false
-				unique:on_updated(function()
+				unique.updates:subscribe(function()
 					called = true
 				end)
-				unique:on_removed(function()
+				unique.removals:subscribe(function()
 					called = true
 				end)
 
@@ -104,12 +104,12 @@ describe("Observable", function()
 		end)
 
 		describe("Last strategy", function()
-			it("on_added fires with the first item added for a key", function()
+			it("additions fires with the first item added for a key", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end, Observable.UniqueStrategy.Last)
 				local fired
-				unique:on_added(function(item)
+				unique.additions:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -118,14 +118,14 @@ describe("Observable", function()
 				assert.equals("a1", fired.id)
 			end)
 
-			it("on_updated fires with the new item when a second item is added", function()
+			it("updates fires with the new item when a second item is added", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end, Observable.UniqueStrategy.Last)
 				add(make_item("a1", "alpha"))
 
 				local fired
-				unique:on_updated(function(item)
+				unique.updates:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -135,14 +135,14 @@ describe("Observable", function()
 				assert.equals("a2", fired.id)
 			end)
 
-			it("on_removed fires when the only item is removed", function()
+			it("removals fires when the only item is removed", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end, Observable.UniqueStrategy.Last)
 				add(make_item("a1", "alpha"))
 
 				local removed_key
-				unique:on_removed(function(key)
+				unique.removals:subscribe(function(key)
 					removed_key = key
 				end)
 
@@ -151,7 +151,7 @@ describe("Observable", function()
 				assert.equals("alpha", removed_key)
 			end)
 
-			it("on_updated fires with the previous item when the last-added item is removed", function()
+			it("updates fires with the previous item when the last-added item is removed", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end, Observable.UniqueStrategy.Last)
@@ -159,7 +159,7 @@ describe("Observable", function()
 				add(make_item("a2", "alpha"))
 
 				local fired
-				unique:on_updated(function(item)
+				unique.updates:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -177,10 +177,10 @@ describe("Observable", function()
 				add(make_item("a2", "alpha"))
 
 				local called = false
-				unique:on_updated(function()
+				unique.updates:subscribe(function()
 					called = true
 				end)
-				unique:on_removed(function()
+				unique.removals:subscribe(function()
 					called = true
 				end)
 
@@ -191,12 +191,12 @@ describe("Observable", function()
 		end)
 
 		describe("Recent strategy", function()
-			it("on_added fires with the first item added for a key", function()
+			it("additions fires with the first item added for a key", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end, Observable.UniqueStrategy.Recent)
 				local fired
-				unique:on_added(function(item)
+				unique.additions:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -205,14 +205,14 @@ describe("Observable", function()
 				assert.equals("a1", fired.id)
 			end)
 
-			it("on_updated fires with the new item when a second item is added", function()
+			it("updates fires with the new item when a second item is added", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end, Observable.UniqueStrategy.Recent)
 				add(make_item("a1", "alpha"))
 
 				local fired
-				unique:on_updated(function(item)
+				unique.updates:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -222,7 +222,7 @@ describe("Observable", function()
 				assert.equals("a2", fired.id)
 			end)
 
-			it("on_updated fires when the shown item is updated", function()
+			it("updates fires when the shown item is updated", function()
 				local item_a1 = make_item("a1", "alpha")
 				local unique = obs:unique(function(item)
 					return item.state
@@ -230,7 +230,7 @@ describe("Observable", function()
 				add(item_a1)
 
 				local fired
-				unique:on_updated(function(item)
+				unique.updates:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -240,7 +240,7 @@ describe("Observable", function()
 				assert.equals("a1", fired.id)
 			end)
 
-			it("on_updated fires and promotes item when a non-shown item is updated", function()
+			it("updates fires and promotes item when a non-shown item is updated", function()
 				local item_a1 = make_item("a1", "alpha")
 				local item_a2 = make_item("a2", "alpha")
 				local unique = obs:unique(function(item)
@@ -250,7 +250,7 @@ describe("Observable", function()
 				add(item_a2) -- a2 is now shown (most recently added)
 
 				local fired
-				unique:on_updated(function(item)
+				unique.updates:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -260,14 +260,14 @@ describe("Observable", function()
 				assert.equals("a1", fired.id)
 			end)
 
-			it("on_removed fires when the only item is removed", function()
+			it("removals fires when the only item is removed", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end, Observable.UniqueStrategy.Recent)
 				add(make_item("a1", "alpha"))
 
 				local removed_key
-				unique:on_removed(function(key)
+				unique.removals:subscribe(function(key)
 					removed_key = key
 				end)
 
@@ -375,7 +375,7 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_updated fires for the shown item when it is updated", function()
+		describe("updates fires for the shown item when it is updated", function()
 			it("fires when the First-shown item is updated", function()
 				local item_a1 = make_item("a1", "alpha")
 				local unique = obs:unique(function(item)
@@ -384,7 +384,7 @@ describe("Observable", function()
 				add(item_a1)
 
 				local fired
-				unique:on_updated(function(item)
+				unique.updates:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -403,7 +403,7 @@ describe("Observable", function()
 				add(item_a2)
 
 				local called = false
-				unique:on_updated(function()
+				unique.updates:subscribe(function()
 					called = true
 				end)
 
@@ -421,7 +421,7 @@ describe("Observable", function()
 				add(item_a2)
 
 				local fired
-				unique:on_updated(function(item)
+				unique.updates:subscribe(function(_, item)
 					fired = item
 				end)
 
@@ -440,7 +440,7 @@ describe("Observable", function()
 				add(make_item("a2", "alpha"))
 
 				local called = false
-				unique:on_updated(function()
+				unique.updates:subscribe(function()
 					called = true
 				end)
 
@@ -451,7 +451,7 @@ describe("Observable", function()
 		end)
 
 		describe("key changes", function()
-			it("on_removed fires for old key and on_added fires for new key when item moves", function()
+			it("removals fires for old key and additions fires for new key when item moves", function()
 				local item_a = make_item("a1", "alpha")
 				local unique = obs:unique(function(item)
 					return item.state
@@ -459,10 +459,10 @@ describe("Observable", function()
 				add(item_a)
 
 				local removed_key, added_item
-				unique:on_removed(function(key)
+				unique.removals:subscribe(function(key)
 					removed_key = key
 				end)
-				unique:on_added(function(item)
+				unique.additions:subscribe(function(_, item)
 					added_item = item
 				end)
 
@@ -474,12 +474,12 @@ describe("Observable", function()
 		end)
 
 		describe("unsubscribe", function()
-			it("on_added unsub stops further callbacks", function()
+			it("additions unsub stops further callbacks", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end)
 				local count = 0
-				local unsub = unique:on_added(function()
+				local unsub = unique.additions:subscribe(function()
 					count = count + 1
 				end)
 
@@ -490,14 +490,14 @@ describe("Observable", function()
 				assert.equals(1, count)
 			end)
 
-			it("on_updated unsub stops further callbacks", function()
+			it("updates unsub stops further callbacks", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end, Observable.UniqueStrategy.Last)
 				add(make_item("a1", "alpha"))
 
 				local count = 0
-				local unsub = unique:on_updated(function()
+				local unsub = unique.updates:subscribe(function()
 					count = count + 1
 				end)
 
@@ -508,7 +508,7 @@ describe("Observable", function()
 				assert.equals(1, count)
 			end)
 
-			it("on_removed unsub stops further callbacks", function()
+			it("removals unsub stops further callbacks", function()
 				local unique = obs:unique(function(item)
 					return item.state
 				end)
@@ -516,7 +516,7 @@ describe("Observable", function()
 				add(make_item("b1", "beta"))
 
 				local count = 0
-				local unsub = unique:on_removed(function()
+				local unsub = unique.removals:subscribe(function()
 					count = count + 1
 				end)
 

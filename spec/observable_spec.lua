@@ -45,21 +45,21 @@ describe("Observable", function()
 				assert.equals(item, obs:get("a"))
 			end)
 
-			it("fires on_added with the item", function()
+			it("fires additions with the item", function()
 				local item = make_item("a")
 				local fired
-				obs:on_added(function(h)
+				obs.additions:subscribe(function(_, h)
 					fired = h
 				end)
 				obs:add(item)
 				assert.equals(item, fired)
 			end)
 
-			it("does not fire on_added for a duplicate", function()
+			it("does not fire additions for a duplicate", function()
 				local item = make_item("a")
 				obs:add(item)
 				local count = 0
-				obs:on_added(function()
+				obs.additions:subscribe(function()
 					count = count + 1
 				end)
 				obs:add(item)
@@ -79,11 +79,11 @@ describe("Observable", function()
 				assert.equals(75, item.state.level)
 			end)
 
-			it("fires on_updated with the item", function()
+			it("fires updates with the item", function()
 				local item = make_item("a")
 				obs:add(item)
 				local fired
-				obs:on_updated(function(h)
+				obs.updates:subscribe(function(_, h)
 					fired = h
 				end)
 				obs:update("a", { level = 50 })
@@ -116,22 +116,22 @@ describe("Observable", function()
 				assert.same({ "a" }, torn_down)
 			end)
 
-			it("fires on_removed with the id", function()
+			it("fires removals with the id", function()
 				local item = make_item("a")
 				obs:add(item)
 				local received
-				obs:on_removed(function(id)
+				obs.removals:subscribe(function(id)
 					received = id
 				end)
 				obs:remove("a")
 				assert.equals("a", received)
 			end)
 
-			it("tears down the item before firing the observable's own on_removed", function()
+			it("tears down the item before firing the observable's own removals", function()
 				local item = make_item("a")
 				obs:add(item)
 				local torn_down_count_when_obs_fired
-				obs:on_removed(function()
+				obs.removals:subscribe(function()
 					torn_down_count_when_obs_fired = #torn_down
 				end)
 				obs:remove("a")
@@ -170,59 +170,59 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("weak_on_added / weak_on_updated / weak_on_removed", function()
-			it("weak_on_added fires on add while callback is held", function()
+		describe("additions:weak_subscribe / updates:weak_subscribe / removals:weak_subscribe", function()
+			it("additions:weak_subscribe fires on add while callback is held", function()
 				local item = make_item("a")
 				local fired
-				local cb = function(h)
+				local cb = function(_, h)
 					fired = h
 				end
-				obs:weak_on_added(cb)
+				obs.additions:weak_subscribe(cb)
 				obs:add(item)
 				assert.equals(item, fired)
 			end)
 
-			it("weak_on_updated fires on update while callback is held", function()
+			it("updates:weak_subscribe fires on update while callback is held", function()
 				local item = make_item("a")
 				obs:add(item)
 				local fired
-				local cb = function(h)
+				local cb = function(_, h)
 					fired = h
 				end
-				obs:weak_on_updated(cb)
+				obs.updates:weak_subscribe(cb)
 				obs:update("a", {})
 				assert.equals(item, fired)
 			end)
 
-			it("weak_on_removed fires on remove while callback is held", function()
+			it("removals:weak_subscribe fires on remove while callback is held", function()
 				obs:add(make_item("a"))
 				local received
 				local cb = function(id)
 					received = id
 				end
-				obs:weak_on_removed(cb)
+				obs.removals:weak_subscribe(cb)
 				obs:remove("a")
 				assert.equals("a", received)
 			end)
 
-			it("weak_on_added returns an unsubscribe function", function()
+			it("additions:weak_subscribe returns an unsubscribe function", function()
 				local count = 0
 				local cb = function()
 					count = count + 1
 				end
-				local unsub = obs:weak_on_added(cb)
+				local unsub = obs.additions:weak_subscribe(cb)
 				obs:add(make_item("a"))
 				unsub()
 				obs:add(make_item("b"))
 				assert.equals(1, count)
 			end)
 
-			it("weak_on_added does not fire after callback is collected", function()
+			it("additions:weak_subscribe does not fire after callback is collected", function()
 				local fired = false
 				local cb = function()
 					fired = true
 				end
-				obs:weak_on_added(cb)
+				obs.additions:weak_subscribe(cb)
 				cb = nil -- luacheck: ignore
 				collectgarbage("collect")
 				obs:add(make_item("a"))
@@ -238,11 +238,11 @@ describe("Observable", function()
 				gears._created = {}
 			end)
 
-			describe("on_updated", function()
+			describe("updates", function()
 				it("coalesces rapid updates to the same item", function()
 					local received = {}
 					obs:add(make_item("a"))
-					obs:on_updated(function(h)
+					obs.updates:subscribe(function(_, h)
 						received[h.id] = h.state
 					end, { debounce = 0.05 })
 					obs:update("a", { v = 1 })
@@ -257,7 +257,7 @@ describe("Observable", function()
 					local received = {}
 					obs:add(make_item("a"))
 					obs:add(make_item("b"))
-					obs:on_updated(function(h)
+					obs.updates:subscribe(function(_, h)
 						received[h.id] = (received[h.id] or 0) + 1
 					end, { debounce = 0.05 })
 					obs:update("a", { v = 1 })
@@ -274,7 +274,7 @@ describe("Observable", function()
 				it("remove before timer fires suppresses callback", function()
 					local count = 0
 					obs:add(make_item("a"))
-					obs:on_updated(function()
+					obs.updates:subscribe(function()
 						count = count + 1
 					end, { debounce = 0.05 })
 					obs:update("a", { v = 1 })
@@ -284,11 +284,11 @@ describe("Observable", function()
 				end)
 			end)
 
-			describe("on_added", function()
+			describe("additions", function()
 				it("fires once after settle", function()
 					local count = 0
 					local received = {}
-					obs:on_added(function(item)
+					obs.additions:subscribe(function(_, item)
 						count = count + 1
 						received[item.id] = item
 					end, { debounce = 0.05 })
@@ -302,7 +302,7 @@ describe("Observable", function()
 
 				it("debounces items independently", function()
 					local received = {}
-					obs:on_added(function(h)
+					obs.additions:subscribe(function(_, h)
 						received[h.id] = (received[h.id] or 0) + 1
 					end, { debounce = 0.05 })
 					obs:add(make_item("a"))
@@ -318,7 +318,7 @@ describe("Observable", function()
 
 				it("remove before timer fires suppresses callback", function()
 					local count = 0
-					obs:on_added(function()
+					obs.additions:subscribe(function()
 						count = count + 1
 					end, { debounce = 0.05 })
 					obs:add(make_item("a"))
@@ -329,7 +329,7 @@ describe("Observable", function()
 
 				it("does not refire after it already settled, even after further updates", function()
 					local count = 0
-					obs:on_added(function()
+					obs.additions:subscribe(function()
 						count = count + 1
 					end, { debounce = 0.05 })
 					obs:add(make_item("a"))
@@ -343,7 +343,7 @@ describe("Observable", function()
 
 				it("removing then re-adding the same id fires a fresh notification", function()
 					local received = {}
-					obs:on_added(function(item)
+					obs.additions:subscribe(function(_, item)
 						received[#received + 1] = item.id
 					end, { debounce = 0.05 })
 					obs:add(make_item("a"))
@@ -357,10 +357,10 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_added / on_updated / on_removed unsub", function()
-			it("on_added unsub stops callbacks", function()
+		describe("additions / updates / removals unsub", function()
+			it("additions unsub stops callbacks", function()
 				local count = 0
-				local unsub = obs:on_added(function()
+				local unsub = obs.additions:subscribe(function()
 					count = count + 1
 				end)
 				obs:add(make_item("a"))
@@ -369,10 +369,10 @@ describe("Observable", function()
 				assert.equals(1, count)
 			end)
 
-			it("on_updated unsub stops callbacks", function()
+			it("updates unsub stops callbacks", function()
 				obs:add(make_item("a"))
 				local count = 0
-				local unsub = obs:on_updated(function()
+				local unsub = obs.updates:subscribe(function()
 					count = count + 1
 				end)
 				obs:update("a", {})
@@ -381,11 +381,11 @@ describe("Observable", function()
 				assert.equals(1, count)
 			end)
 
-			it("on_removed unsub stops callbacks", function()
+			it("removals unsub stops callbacks", function()
 				obs:add(make_item("a"))
 				obs:add(make_item("b"))
 				local count = 0
-				local unsub = obs:on_removed(function()
+				local unsub = obs.removals:subscribe(function()
 					count = count + 1
 				end)
 				obs:remove("a")
@@ -393,6 +393,107 @@ describe("Observable", function()
 				obs:remove("b")
 				assert.equals(1, count)
 			end)
+		end)
+	end)
+
+	describe("deprecated on_added/on_updated/on_removed/weak_on_*", function()
+		local obs
+
+		before_each(function()
+			obs = Observable()
+			torn_down = {}
+		end)
+
+		it("on_added delegates to additions:subscribe", function()
+			-- Subscribe via both the deprecated shim and the new attribute, then trigger one
+			-- event: both firing with the same value proves they're the same underlying
+			-- stream, not just that the shim independently still works.
+			local via_shim, via_additions
+			obs:on_added(function(h)
+				via_shim = h
+			end)
+			obs.additions:subscribe(function(_, h)
+				via_additions = h
+			end)
+			local item = make_item("a")
+			obs:add(item)
+			assert.equals(item, via_shim)
+			assert.equals(via_shim, via_additions)
+		end)
+
+		it("on_updated delegates to updates:subscribe", function()
+			local item = make_item("a")
+			obs:add(item)
+			local via_shim, via_updates
+			obs:on_updated(function(h)
+				via_shim = h
+			end)
+			obs.updates:subscribe(function(_, h)
+				via_updates = h
+			end)
+			obs:update("a", { level = 1 })
+			assert.equals(item, via_shim)
+			assert.equals(via_shim, via_updates)
+		end)
+
+		it("on_removed delegates to removals:subscribe", function()
+			obs:add(make_item("a"))
+			local via_shim, via_removals
+			obs:on_removed(function(id)
+				via_shim = id
+			end)
+			obs.removals:subscribe(function(id)
+				via_removals = id
+			end)
+			obs:remove("a")
+			assert.equals("a", via_shim)
+			assert.equals(via_shim, via_removals)
+		end)
+
+		it("weak_on_added delegates to additions:weak_subscribe", function()
+			local via_shim, via_additions
+			local cb = function(h)
+				via_shim = h
+			end
+			obs:weak_on_added(cb)
+			obs.additions:subscribe(function(_, h)
+				via_additions = h
+			end)
+			local item = make_item("a")
+			obs:add(item)
+			assert.equals(item, via_shim)
+			assert.equals(via_shim, via_additions)
+		end)
+
+		it("weak_on_updated delegates to updates:weak_subscribe", function()
+			local item = make_item("a")
+			obs:add(item)
+			local via_shim, via_updates
+			local cb = function(h)
+				via_shim = h
+			end
+			obs:weak_on_updated(cb)
+			obs.updates:subscribe(function(_, h)
+				via_updates = h
+			end)
+			obs:update("a", { level = 1 })
+			assert.equals(item, via_shim)
+			assert.equals(via_shim, via_updates)
+		end)
+
+		it("weak_on_removed delegates to removals:weak_subscribe", function()
+			obs:add(make_item("a"))
+			local via_shim, via_removals
+			local cb = function(id)
+				via_shim = id
+			end
+			obs:weak_on_removed(cb)
+			obs.removals:subscribe(function(id)
+				via_removals = id
+			end)
+			obs:remove("a")
+			assert.equals("a", via_shim)
+			assert.equals(via_shim, via_removals)
 		end)
 	end)
 end)

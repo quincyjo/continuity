@@ -274,11 +274,11 @@ describe("backlight module", function()
 		end)
 	end)
 
-	describe("devices.on_added", function()
+	describe("devices.additions", function()
 		it("fires with handle when backend adds device", function()
 			backlight.setup({ backend = mock_backend })
 			local got = nil
-			backlight.devices:on_added(function(h)
+			backlight.devices.additions:subscribe(function(_, h)
 				got = h
 			end)
 			add_device("intel_backlight", "display", 50)
@@ -336,7 +336,7 @@ describe("backlight module", function()
 		it("returns unsubscribe function", function()
 			backlight.setup({ backend = mock_backend })
 			local count = 0
-			local unsub = backlight.devices:on_added(function()
+			local unsub = backlight.devices.additions:subscribe(function()
 				count = count + 1
 			end)
 			unsub()
@@ -345,12 +345,12 @@ describe("backlight module", function()
 		end)
 	end)
 
-	describe("devices.on_removed", function()
+	describe("devices.removals", function()
 		it("fires with id when backend removes device", function()
 			backlight.setup({ backend = mock_backend })
 			add_device("intel_backlight", "display", 50)
 			local removed = nil
-			backlight.devices:on_removed(function(id)
+			backlight.devices.removals:subscribe(function(id)
 				removed = id
 			end)
 			remove_device("intel_backlight")
@@ -368,7 +368,7 @@ describe("backlight module", function()
 			backlight.setup({ backend = mock_backend })
 			add_device("intel_backlight", "display", 50)
 			local count = 0
-			local unsub = backlight.devices:on_removed(function()
+			local unsub = backlight.devices.removals:subscribe(function()
 				count = count + 1
 			end)
 			unsub()
@@ -380,7 +380,7 @@ describe("backlight module", function()
 			backlight.setup({ backend = mock_backend })
 			add_device("kbd_backlight", "keyboard", 66)
 			local removed = nil
-			backlight.devices:on_removed(function(id)
+			backlight.devices.removals:subscribe(function(id)
 				removed = id
 			end)
 			remove_device("kbd_backlight")
@@ -388,12 +388,12 @@ describe("backlight module", function()
 		end)
 	end)
 
-	describe("devices.on_updated", function()
+	describe("devices.updates", function()
 		it("fires with the handle when brightness changes via backend", function()
 			backlight.setup({ backend = mock_backend })
 			add_device("intel_backlight", "display", 75)
 			local updated = nil
-			backlight.devices:on_updated(function(h)
+			backlight.devices.updates:subscribe(function(_, h)
 				updated = h
 			end)
 			change("intel_backlight", 50)
@@ -405,7 +405,7 @@ describe("backlight module", function()
 			backlight.setup({ backend = mock_backend })
 			add_device("intel_backlight", "display", 75)
 			local fired = false
-			backlight.devices:on_updated(function()
+			backlight.devices.updates:subscribe(function()
 				fired = true
 			end)
 			change("intel_backlight", 75)
@@ -416,7 +416,7 @@ describe("backlight module", function()
 			backlight.setup({ backend = mock_backend })
 			add_device("intel_backlight", "display", 75)
 			local count = 0
-			local unsub = backlight.devices:on_updated(function()
+			local unsub = backlight.devices.updates:subscribe(function()
 				count = count + 1
 			end)
 			change("intel_backlight", 50)

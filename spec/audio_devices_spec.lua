@@ -33,10 +33,10 @@ describe("audio.devices registry", function()
 			assert.is_not_nil(inst2)
 		end)
 
-		it("on_added can be registered before bind", function()
+		it("additions can be registered before bind", function()
 			local inst2, bind2 = devices_mod.new()
 			local called = false
-			inst2:on_added(function()
+			inst2.additions:subscribe(function()
 				called = true
 			end)
 			local handles2 = bind2(api_sub)
@@ -46,9 +46,9 @@ describe("audio.devices registry", function()
 	end)
 
 	describe("handles.add", function()
-		it("fires on_added with the handle", function()
+		it("fires additions with the handle", function()
 			local received
-			inst:on_added(function(h)
+			inst.additions:subscribe(function(_, h)
 				received = h
 			end)
 			handles.add(
@@ -139,9 +139,9 @@ describe("audio.devices registry", function()
 				handles.add("57", { level = 40, muted = false, is_default = true }, meta)
 			end)
 
-			it("does not fire on_added a second time", function()
+			it("does not fire additions a second time", function()
 				local count = 0
-				inst:on_added(function()
+				inst.additions:subscribe(function()
 					count = count + 1
 				end)
 				handles.add("57", { level = 50, muted = false, is_default = true }, meta)
@@ -199,9 +199,9 @@ describe("audio.devices registry", function()
 			handles.add("alsa_output.pci", { level = 50, muted = false, is_default = true })
 		end)
 
-		it("fires on_removed with the id", function()
+		it("fires removals with the id", function()
 			local removed_id
-			inst:on_removed(function(id)
+			inst.removals:subscribe(function(id)
 				removed_id = id
 			end)
 			handles.remove("alsa_output.pci")
@@ -224,7 +224,7 @@ describe("audio.devices registry", function()
 
 		it("does nothing for unknown id", function()
 			local count = 0
-			inst:on_removed(function()
+			inst.removals:subscribe(function()
 				count = count + 1
 			end)
 			handles.remove("unknown")
@@ -266,9 +266,9 @@ describe("audio.devices registry", function()
 			assert.equals(0, count)
 		end)
 
-		it("fires on_updated with the handle when state changes", function()
+		it("fires updates with the handle when state changes", function()
 			local updated
-			inst:on_updated(function(h)
+			inst.updates:subscribe(function(_, h)
 				updated = h
 			end)
 			handles.update("alsa_output.pci", { level = 60, muted = false, is_default = true })
@@ -276,9 +276,9 @@ describe("audio.devices registry", function()
 			assert.equals("alsa_output.pci", updated.id)
 		end)
 
-		it("does not fire on_updated when state is unchanged", function()
+		it("does not fire updates when state is unchanged", function()
 			local count = 0
-			inst:on_updated(function()
+			inst.updates:subscribe(function()
 				count = count + 1
 			end)
 			handles.update("alsa_output.pci", { level = 50, muted = false, is_default = true })
@@ -287,7 +287,7 @@ describe("audio.devices registry", function()
 
 		it("does nothing for unknown id", function()
 			local count = 0
-			inst:on_updated(function()
+			inst.updates:subscribe(function()
 				count = count + 1
 			end)
 			handles.update("unknown", { level = 60, muted = false, is_default = false })
@@ -307,9 +307,9 @@ describe("audio.devices registry", function()
 	end)
 
 	describe("lifecycle callbacks unsubscribe", function()
-		it("on_added returns an unsubscribe function", function()
+		it("additions:subscribe returns an unsubscribe function", function()
 			local count = 0
-			local unsub = inst:on_added(function()
+			local unsub = inst.additions:subscribe(function()
 				count = count + 1
 			end)
 			handles.add("a", { level = 50, muted = false, is_default = true })
@@ -318,9 +318,9 @@ describe("audio.devices registry", function()
 			assert.equals(1, count)
 		end)
 
-		it("on_removed returns an unsubscribe function", function()
+		it("removals:subscribe returns an unsubscribe function", function()
 			local count = 0
-			local unsub = inst:on_removed(function()
+			local unsub = inst.removals:subscribe(function()
 				count = count + 1
 			end)
 			handles.add("a", { level = 50, muted = false, is_default = true })
@@ -377,8 +377,8 @@ describe("audio.devices registry", function()
 			}
 			local handles2 = bind2(noop)
 			handles2.add("x", { level = 0, muted = false, is_default = false })
-			assert.is_not_nil(inst2.on_added)
-			assert.is_not_nil(inst2.on_removed)
+			assert.is_not_nil(inst2.additions)
+			assert.is_not_nil(inst2.removals)
 			assert.is_not_nil(inst2.all)
 		end)
 	end)
@@ -503,9 +503,9 @@ describe("audio.devices registry", function()
 			assert.equals(1, count)
 		end)
 
-		it("on_updated fires on inst when state changes after control", function()
+		it("updates fires on inst when state changes after control", function()
 			local updated
-			inst:on_updated(function(h)
+			inst.updates:subscribe(function(_, h)
 				updated = h
 			end)
 			handle():adjust_perc(10)
@@ -515,9 +515,9 @@ describe("audio.devices registry", function()
 			assert.equals(60, updated.state.level)
 		end)
 
-		it("on_updated does not fire when state is unchanged after control", function()
+		it("updates does not fire when state is unchanged after control", function()
 			local count = 0
-			inst:on_updated(function()
+			inst.updates:subscribe(function()
 				count = count + 1
 			end)
 			handle():adjust_perc(10)
@@ -550,9 +550,9 @@ describe("audio.devices registry", function()
 			assert.equals(0, count)
 		end)
 
-		it("fires on_updated when changed, not when unchanged", function()
+		it("fires updates when changed, not when unchanged", function()
 			local updated = {}
-			inst:on_updated(function(h)
+			inst.updates:subscribe(function(_, h)
 				updated[#updated + 1] = h
 			end)
 			handles.add("57", { level = 40, muted = false, is_default = false })
@@ -604,7 +604,7 @@ describe("audio.devices registry", function()
 	describe("ports_changed detection", function()
 		it("no change when both old and new ports are nil", function()
 			local sub_count = 0
-			inst:on_added(function(h)
+			inst.additions:subscribe(function(_, h)
 				h:subscribe(function()
 					sub_count = sub_count + 1
 				end)
@@ -617,7 +617,7 @@ describe("audio.devices registry", function()
 
 		it("fires subscriber when ports count changes", function()
 			local sub_count = 0
-			inst:on_added(function(h)
+			inst.additions:subscribe(function(_, h)
 				h:subscribe(function()
 					sub_count = sub_count + 1
 				end)
@@ -637,7 +637,7 @@ describe("audio.devices registry", function()
 
 		it("fires subscriber when port availability changes", function()
 			local sub_count = 0
-			inst:on_added(function(h)
+			inst.additions:subscribe(function(_, h)
 				h:subscribe(function()
 					sub_count = sub_count + 1
 				end)
@@ -650,7 +650,7 @@ describe("audio.devices registry", function()
 
 		it("no change when ports are identical", function()
 			local sub_count = 0
-			inst:on_added(function(h)
+			inst.additions:subscribe(function(_, h)
 				h:subscribe(function()
 					sub_count = sub_count + 1
 				end)
@@ -710,7 +710,7 @@ describe("audio.devices registry", function()
 
 		it("set_port is a no-op before bind", function()
 			local inst2, bind2 = devices_mod.new()
-			inst2:on_added(function() end)
+			inst2.additions:subscribe(function() end)
 			local handles2 = bind2(api_sub)
 			handles2.add("57", { level = 50, muted = false })
 			-- Should not error
