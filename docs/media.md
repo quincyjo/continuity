@@ -7,8 +7,8 @@ controllable.
 By default, this uses freedesktop.org's MPRIS via DBus, but it can be configured
 to use any set of backends. If multiple backends are configured, additional
 source information may be provided to coalesce multiple backend sources into a
-single playback source, such as an application which supports both MPD and
-MPRIS or if you are using an MPD to MPRIS bridge.
+single playback source, such as an application which supports both MPD and MPRIS
+or if you are using an MPD to MPRIS bridge.
 
 ## Setup
 
@@ -49,8 +49,8 @@ backends.
 For playback and position capabilities, the backends array acts as a priority
 list. The first backend with capability will be used for playback and position
 capabilities for a source it is backing. For example, in the following
-configuration, MPRIS will be used for playback and position capabilities for
-the source `myplayer` if the MPRIS backend is registered to the source.
+configuration, MPRIS will be used for playback and position capabilities for the
+source `myplayer` if the MPRIS backend is registered to the source.
 
 ```lua
 require("continuity.media").setup {
@@ -99,7 +99,7 @@ local naughty = require("naughty")
 
 media.setup { notifications = false }
 
-media.sources:on_updated(function(source)
+media.sources.updates:subscribe(function(id, source)
     if source.state.status ~= "playing" or not source.state.title then
         return
     end
@@ -111,15 +111,15 @@ media.sources:on_updated(function(source)
     }
 end)
 
--- Updated subscriptions may be debounced. This is useful to let a source settle
+-- Updates may be debounced. This is useful to let a source settle
 -- if data is streamed in or multiple backends are backing the source.
 -- The subscriber will be notified once a source has stopped receiving updates
 -- (excluding playback position) for the debounce period.
-media.sources:on_updated(function(source) ... end, { debounce = 0.1 })
+media.sources.updates:subscribe(function(id, source) ... end, { debounce = 0.1 })
 
 -- Media sources are also directly subscribeable, which is often a more directly
 -- useful pattern for widgets, as they tend to be for a single source.
-media.sources:on_added(function(source)
+media.sources.additions:subscribe(function(id, source)
     -- Note that the source subscription receives the state, not the whole source.
     local unsub = source:subscribe(function(state) ... end, { debounce = 0.1 })
     local stop_pos = source.position:subscribe(function(pos) ... end)
@@ -139,10 +139,10 @@ position updates do not update source update subscribers via either
 `sources:on_updated` or `source:subscribe`. Instead, the `source.position`
 handle may be used to request authoritative playback position.
 
-`source.position:get` fetches the current playback position once
-asynchronously, while `source.position:subscribe` informs the preferred
-position capable backend to begin observing playback position updates which will
-be delivered to position subscribers.
+`source.position:get` fetches the current playback position once asynchronously,
+while `source.position:subscribe` informs the preferred position capable backend
+to begin observing playback position updates which will be delivered to position
+subscribers.
 
 ```lua
 ---@type MediaSource
@@ -183,7 +183,7 @@ awful.keyboard.append_global_keybindings {
 }
 
 -- Per-source control via the playback capability.
-media.sources:on_added(function(source)
+media.sources.additions:subscribe(function(id, source)
     if not source.playback then return end
     -- source.playback exposes: play, pause, play_pause, stop, next, previous,
     -- seek(offset_seconds), set_position(pos_seconds)
@@ -198,14 +198,14 @@ track or when its playback status changes between playing or not playing. The
 default notification is a basic `naughty` notification with the art and title
 and artist of the playback source.
 
-A custom notification handler can be configured via the `notify_callback`
-option allowing a fully customized notification such as embedding playback
-controls or playback position display.
+A custom notification handler can be configured via the `notify_callback` option
+allowing a fully customized notification such as embedding playback controls or
+playback position display.
 
 You can also manipulate media notifications. For example, if a custom UI popup
 displays media information, maybe you want to disable media notifications while
-the popup is visible. For instance, I do this when my custom volume menu is
-open because it shows all active media sources within it.
+the popup is visible. For instance, I do this when my custom volume menu is open
+because it shows all active media sources within it.
 
 ```lua
 local media = require("continuity.media")
@@ -223,8 +223,8 @@ media.enable_notifications()
 ### Art
 
 When a backend emits a source with an `art_uri` that is not a local file, the
-module will attempt to download the art to `/tmp/awesome-media-art/`. This
-local file URI is passed to the `notifications.notify_callback`.
+module will attempt to download the art to `/tmp/awesome-media-art/`. This local
+file URI is passed to the `notifications.notify_callback`.
 
 ### Client Focus
 
@@ -249,25 +249,26 @@ require("continuity.media").setup {
 ### DBUS Notification Interception
 
 Some applications may emit freedesktop.org D-Bus notifications from their own
-logic. By default, the module will intercept these notifications or replace
-them with the module's own if they occur first.
+logic. By default, the module will intercept these notifications or replace them
+with the module's own if they occur first.
 
 The notification suppression can be disabled or customized via the
 `notifications.intercept_dbus_notifications` option.
 
 > **Awesome version requirement:** D-Bus notification suppression uses the
-> `naughty` module-level signal API introduced in Awesome git HEAD. On
-> Awesome 4.3, `intercept_dbus_notifications` is accepted without error
-> but suppression is silently inactive.
+> `naughty` module-level signal API introduced in Awesome git HEAD. On Awesome
+> 4.3, `intercept_dbus_notifications` is accepted without error but suppression
+> is silently inactive.
 
 DBUS notification intercept modes:
-- `true` (default): Suppress DBUS notifications that have a matching
-  title to a notifying source.
+
+- `true` (default): Suppress DBUS notifications that have a matching title to a
+  notifying source.
 - `false`: Do not suppress DBUS notifications.
-- `"strict"`: Same as `true`, but will only suppress if DBUS source ID
-  also matches or app name matches. Note that if the application uses a
-  portal to send these notifications, the source ID will not match and there
-  will be no appname, so the notification will not be suppressed.
+- `"strict"`: Same as `true`, but will only suppress if DBUS source ID also
+  matches or app name matches. Note that if the application uses a portal to
+  send these notifications, the source ID will not match and there will be no
+  appname, so the notification will not be suppressed.
 
 ### Examples
 
@@ -283,9 +284,8 @@ For example of what you can do, my media notification is as seen below.
 ![Example Custom Notification](img/custom_media_notification.png "Custom Media Notification")
 
 Below is an example custom notification handler with playback controls via
-actions and playback position display. Returning `nil` as the first value
-will not notify, this can also choose not to notify based off custom user
-logic.
+actions and playback position display. Returning `nil` as the first value will
+not notify, this can also choose not to notify based off custom user logic.
 
 ```lua
 local naughty = require("naughty")
@@ -403,12 +403,12 @@ require("continuity.media").setup {
 ```
 
 Note that a closure around a source is safe, as its members change but the
-source reference will be persistent. `playback` and `position` should
-always be referenced as a member of the source (`source.playback`) as if a
-source gains or loses playback capability (extremely rare) or if the source is
-coalesced and backing backends change, those may change to a new instance or
-become `nil`. Although rare, a closure around `source.playback` or
-`source.position` may become stale.
+source reference will be persistent. `playback` and `position` should always be
+referenced as a member of the source (`source.playback`) as if a source gains or
+loses playback capability (extremely rare) or if the source is coalesced and
+backing backends change, those may change to a new instance or become `nil`.
+Although rare, a closure around `source.playback` or `source.position` may
+become stale.
 
 ## Known Issues and Limitations
 
@@ -420,8 +420,8 @@ playback capable backend.
 
 ## Known Bugs in Common Applications
 
-This section contains known issues with common applications. These are not
-bugs in this module and will **not** be worked around.
+This section contains known issues with common applications. These are not bugs
+in this module and will **not** be worked around.
 
 ### Google Chrome
 
@@ -436,9 +436,9 @@ will see the following warning message in your logs:
 media.mpris: dbus-send signal failed for /org/mpris/MediaPlayer2:org.freedesktop.DBus.Properties.Get@org.mpris.MediaPlayer2.chromium.instance17761 with contents [string:org.mpris.MediaPlayer2, string:DesktopEntry] (exit:1): Error org.freedesktop.DBus.Error.Failed: error occurred in Get
 ```
 
-The module contains some workarounds to fallback to with icon discovery for
-well known applications, so the icon **should** still resolve, but is not
-guaranteed. This only affects app icon resolution.
+The module contains some workarounds to fallback to with icon discovery for well
+known applications, so the icon **should** still resolve, but is not guaranteed.
+This only affects app icon resolution.
 
 #### Source Removal
 
@@ -460,9 +460,9 @@ simply a bug in Chrome, not this code.
 #### Position Misreporting
 
 I have observed in Firefox where the MPRIS reported playback position continues
-to progress even when it is paused or stopped. If an MPRIS source misreports
-its data, this module will observe it. Maintaining backend specific logic based
-on last observed state (such as manually ignoring position changes in this case)
+to progress even when it is paused or stopped. If an MPRIS source misreports its
+data, this module will observe it. Maintaining backend specific logic based on
+last observed state (such as manually ignoring position changes in this case)
 would be an anti-pattern.
 
 ### Spotify
@@ -470,8 +470,8 @@ would be an anti-pattern.
 #### Desktop Entry Discovery
 
 At least the flatpak version of Spotify misreports its dekstop entry, returning
-the regular `spotify` instead of the flatpak-specific `com.spotify.Client`.
-This is a violation of the MPRIS spec and will result in the icon not being
+the regular `spotify` instead of the flatpak-specific `com.spotify.Client`. This
+is a violation of the MPRIS spec and will result in the icon not being
 discovered. This may be prevelent in other flatpaks as well.
 
 ```sh
@@ -484,7 +484,8 @@ $ dbus-send --session --print-reply \
    variant       string "spotify"
 ```
 
-The above `"spotify"` should be the below desktop file name, `"com.spotify.Client"`.
+The above `"spotify"` should be the below desktop file name,
+`"com.spotify.Client"`.
 
 ```sh
 $ grep -Rin "^Name=Spotify" /home/quincyjo/.local/share/flatpak/exports/share/applications

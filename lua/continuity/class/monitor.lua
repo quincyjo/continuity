@@ -6,7 +6,7 @@
 ---@field backend? MonitorBackend<T>
 
 ---@generic T, O: MonitorOptions<T>
----@class Monitor<T, O> : Subscribable<T>
+---@class Monitor<T, O> : Subscribable<T> Monitors some state periodically. Differs from Subscribable in `state` may be `nil` and `subscribe` fire immediately if the state is known.
 ---@field name  string
 ---@field setup fun(opts?: O)
 ---@field state T|nil

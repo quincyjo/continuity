@@ -151,6 +151,7 @@ describe("KeyedEmitter", function()
 
 		it("after clear, a later emit for the same key builds a fresh pool", function()
 			local received = {}
+			---@type KeyedEmitterInternal<string, string>
 			local inst = KeyedEmitter({})
 			inst:subscribe(function(_, thing)
 				received[#received + 1] = thing

@@ -1,4 +1,4 @@
----@class Removable
+---@class Removable       Represents transient resource which may be removed in the future.
 ---@field id              string
 ---@field removal         Emitter<string> Fires exactly once, with `id`, as part of teardown.
 ---@field on_removed      fun(self, cb: fun(id: string)): fun() Deprecated; use `self.removal:subscribe`.

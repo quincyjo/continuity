@@ -1,4 +1,7 @@
----@class ReadyAware<T> : Subscribable<T>
+---@class ReadyAware<T> : Subscribable<T> A Subscribable which may not yet have
+---data. `state` may be `nil`, and `on_ready` can be used to receive the initial
+---state (or immediately if known) where `subscribe` fires only when a known
+---state changes.
 ---@field on_ready fun(self, cb: fun(state: T))
 
 ---@class ReadyAwareInternal<T> : ReadyAware<T>, SubscribableInternal<T>

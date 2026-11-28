@@ -1,4 +1,4 @@
----@class Controllable<T>
+---@class Controllable<T> Mixin that exposes an emitter for actions taken on the instance via `actions`.
 ---@field actions         Emitter<T>
 ---@field on_control      fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.actions:subscribe`.
 ---@field weak_on_control fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.actions:weak_subscribe`.

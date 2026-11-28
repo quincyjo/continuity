@@ -2,7 +2,7 @@
 
 The backlight module monitors and controls display and keyboard brightness via a
 pluggable backend. Control methods deliver results directly via a callback,
-keeping `on_control` and `subscribe` semantically separate.
+keeping `actions` and `subscribe` semantically separate.
 
 Three backends are provided:
 
@@ -94,7 +94,7 @@ end)
 unsub()  -- stop receiving updates
 ```
 
-### `on_control`
+### `actions`
 
 Fires on every control call (`set_perc`, `adjust_perc`, `set`, `adjust`)
 regardless of whether the resulting value changed. Use this for transient UI —
@@ -102,19 +102,24 @@ a brightness popup that should appear on every keypress even when already at
 maximum.
 
 ```lua
-backlight.primary_display:on_control(function(state)
+backlight.primary_display.actions:subscribe(function(state)
     show_brightness_popup(state.brightness)
 end)
 ```
 
-Returns an unsubscribe function.
+`actions:subscribe` returns an unsubscribe function.
 
-`subscribe` and `on_control` serve different roles: `subscribe` is for persistent
-state observers (widgets), `on_control` is for ephemeral feedback (popups).
+`subscribe` and `actions` serve different roles: `subscribe` is for persistent
+state observers (widgets), `actions` is for ephemeral feedback (popups).
+
+**Legacy API:** `on_control(cb, opts?)` and `weak_on_control(cb, opts?)` are deprecated
+equivalents of `actions:subscribe` and `actions:weak_subscribe`. They still work in **v0.4.0**,
+but are scheduled for removal in the first release **>= v0.5.0** — see [Controllable in
+classes.md](classes.md#controllable).
 
 ## Control Methods
 
-All control methods are asynchronous and fire `on_control` callbacks on success.
+All control methods are asynchronous and fire `actions` callbacks on success.
 
 ```lua
 local d = backlight.primary_display
@@ -137,12 +142,12 @@ d:adjust(-2)        -- decrease by 2 raw steps
 table pattern.
 
 ```lua
-local unsub = backlight.devices:on_added(function(handle)
+local unsub = backlight.devices.additions:subscribe(function(id, handle)
     print("device added:", handle.id, handle.kind)
 end)
 unsub()
 
-backlight.devices:on_removed(function(id)
+backlight.devices.removals:subscribe(function(id)
     print("device removed:", id)
 end)
 
@@ -156,6 +161,11 @@ for _, h in ipairs(backlight.devices:all()) do
     end
 end
 ```
+
+**Legacy API:** `on_added`/`on_removed` (and their `weak_on_*` variants) are deprecated
+equivalents of `additions`/`removals:subscribe`. They still work in **v0.4.0**, but are
+scheduled for removal in the first release **>= v0.5.0** — see [Observable in
+classes.md](classes.md#observable).
 
 ## Wibox Widget
 

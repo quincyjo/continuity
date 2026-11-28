@@ -1,4 +1,5 @@
----@class Subscribable<T> : Emitter<T>
+---@class Subscribable<T> : Emitter<T> A stateful resource which emits events
+---when its state changes.
 ---@field state T
 ---@field map   fun(self, map: fun(state: T): `S`): Subscribable<`S`>
 

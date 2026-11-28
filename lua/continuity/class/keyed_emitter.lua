@@ -2,7 +2,7 @@
 ---@field single_shot? boolean When true, guarantees at most once delivery per key. That key can only
 ---emit again once it has been cleared.
 
----@class KeyedEmitter<K, V> : Emitter<V>
+---@class KeyedEmitter<K, V> : Emitter<V> An Emitter which exposes keyed events, each with their own debounce windows.
 ---@field subscribe      fun(self, cb: fun(id: K, thing: V), opts?: SubscriptionOpts): fun()
 ---@field weak_subscribe fun(self, cb: fun(id: K, thing: V), opts?: SubscriptionOpts): fun()
 

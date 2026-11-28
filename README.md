@@ -36,9 +36,9 @@ your own UIs. Check out the docs for each module for some examples.
 
 ## Principles
 
-- **Event Driven**: Asynchronous, push-based updates, no polling for
-  consumers. This carries all the way down to the underlying CLI commands
-  wherever possible.
+- **Event Driven**: Asynchronous, push-based updates, no polling for consumers.
+  This carries all the way down to the underlying CLI commands wherever
+  possible.
 - **Performance Oriented**: Built to be fast and efficient, minimizing
   interruptions to the glib loop and focused lifecycle callbacks allowing
   targeted updates.
@@ -46,29 +46,32 @@ your own UIs. Check out the docs for each module for some examples.
   streamed data (sysinfo), control oriented (audio), and transient resources
   (media).
 - **Pluggable**: Every module can be given a target backend at `setup` time.
-  Want to use a different backend than is provided? Implement the backend
-  and provide it to the module, or open a PR to add it to the library.
+  Want to use a different backend than is provided? Implement the backend and
+  provide it to the module, or open a PR to add it to the library.
 - **Non-Prescriptive**: No pre-defined widgets or UI. Built to drive your UI
   with a consistent, intuitive, and a functionally pure interface.
 
 ## Compatibility
 
 This library **is built for**:
+
 - AwesomeWM 4.3 and later (git master).
 - Lua 5.3 and LuaJIT 2.1.
 
 This library **should** work with:
+
 - Lua 5.1+.
 
 This library does **not** support:
+
 - AwesomeWM 4.2 and earlier, but your mileage may vary.
 
 The unit test matrix is lua5.3 and luajit2.1. My personal runtime is luajit2.1
 and awesome git master.
 
-If you encounter any issues with lua5.1+/luajit2.1 and awesome 4.3+, please
-open an issue. There is currently no plan to support environments outside of
-that matrix.
+If you encounter any issues with lua5.1+/luajit2.1 and awesome 4.3+, please open
+an issue. There is currently no plan to support environments outside of that
+matrix.
 
 ## Installation
 
@@ -84,8 +87,9 @@ Then add the LuaRocks loader at the top of your `rc.lua`:
 require("luarocks.loader")
 ```
 
-> Optional: Install [lua-cjson](https://github.com/openresty/lua-cjson) C extension
-> to enable faster parsing where applicable (currently in Pulse audio backend).
+> Optional: Install [lua-cjson](https://github.com/openresty/lua-cjson) C
+> extension to enable faster parsing where applicable (currently in Pulse audio
+> backend).
 >
 > ```sh
 > luarocks install lua-cjson
@@ -100,58 +104,71 @@ ln -s continuity/lua/continuity ~/.config/awesome/continuity
 
 ## Classes
 
-Continuity is built on three core class patterns. See [docs/classes.md](docs/classes.md)
-for full API reference and examples.
+Continuity is built on its own composable class system. Some of the core
+abstractions are demonstrated below. See [docs/classes.md](docs/classes.md) for
+full API reference and examples.
 
-**Monitor** (`Monitor<T>`; e.g. `bat`, `cpu`, `mem`, `net`, `temp`) — streams
-state from a backend. `subscribe` replays the current state immediately if
-available; `state` is `nil` until the first backend update.
-
-```lua
-module.setup(opts)              -- call once in rc.lua; opts.backend overrides default
-local unsub = module:subscribe( -- fires immediately if state is known, then on every update
-  function(state) ... end
-)
-unsub()                         -- stop receiving updates
-module.state                    -- last-known state; nil before first backend update
-module.stop()                   -- tear down backend and clear subscribers
-```
-
-**ReadyAware + Controllable** (`ReadyAware<T> & Controllable<T>`; e.g. `audio`, `backlight`)
-— handles instantiated before their data is available. `on_ready` fires once
-when the handle is first populated; `subscribe` fires on subsequent changes;
-`on_control` fires after a control action for driving transient displays such
-as OSD notifications.
+**Emitter**: Represents anything that emits events and can be subscribed to. It
+can represent a model where a consumer can subscribe to changes
+(`Subscribable`), streamed data (`Monitor`), actions taken
+(`Controllable.actions`), lifecycle events (`Removable.removal`), or
+abstractions that expose many of these such as `Observable`.
 
 ```lua
-audio.Volume:on_ready(function(state) ... end)   -- fires once when state is first known, or immediately
-local unsub1 = audio.Volume:subscribe(           -- fires on state changes after ready
+-- audio.Volume is a Subscribable (extends Emitter), ReadyAware, and Controllable.
+local volume = require("continuity").audio.Volume
+
+-- ReadyAware
+volume:on_ready(function(state) ... end)   -- fires once when state is first known, or immediately
+-- Subscribable
+local unsub1 = volume:subscribe(           -- fires on state changes after ready
   function(state) ... end
 )
-local unsub2 = audio.Volume:on_control(          -- fires on control actions (set_perc, toggle_mute, …)
+-- Controllable
+local unsub2 = volume.actions:subscribe(   -- fires on control actions (set_perc, toggle_mute, …)
   function(state) ... end
 )
 unsub1()                         -- stop receiving updates
 unsub2()
-audio.Volume:adjust_perc(-5)     -- relative
-audio.Volume:set_perc(50)        -- absolute
-audio.Volume:toggle_mute()
+volume:adjust_perc(-5)     -- relative
+volume:set_perc(50)        -- absolute
+volume:toggle_mute()
 ```
 
-**Observable** (`Observable<T>`; e.g. `media.sources`, `audio.inputs`) — a
-live collection of individually subscribable items. Fires events when items are
-added, updated, or removed.
+**Monitor**: Is a `Subscribable` which represents periodic events, namely
+streamed data such as `bat`, `cpu`, `mem`, `net`, `temp`. `subscribe` replays
+the current state immediately if available; `state` is `nil` until the first
+backend update. By convention, `Monitor`s are singletons in this library.
+
+```lua
+local mem = require("continuity").sysinfo.mem
+
+mem.setup(opts)              -- call once in rc.lua; opts.backend overrides default
+local unsub = mem:subscribe( -- fires immediately if state is known, then on every update
+  function(state) ... end
+)
+unsub()                      -- stop receiving updates
+mem.state                    -- last-known state; nil before first backend update
+mem.stop()                   -- tear down backend and clear subscribers
+```
+
+**Observable**: Represents a dynamic collection of items such as `media.sources`
+and `audio.inputs`. `Observable`s fire events when items are added, updated, or
+removed. Each type of event is exposed as a `KeyedEmitter`.
 
 ```lua
 media.sources:all()                     -- snapshot of all current sources
 media.sources:get(id)                   -- look up a source by id
-media.sources:on_added(function(source)
-    source:subscribe(function(state) ... end)  -- subscribe to this source's state
-    source:on_removed(function() ... end)      -- fires when this source is removed
+media.sources.additions:subscribe(function(id, source)
+    source:subscribe(function(state) ... end)    -- subscribe to this source's state
+    source.removal:subscribe(function() ... end) -- fires when this source is removed
 end)
-media.sources:on_updated(function(source) ... end)
-media.sources:on_removed(function(id) ... end)
+media.sources.updates:subscribe(function(id, source) ... end)
+media.sources.removals:subscribe(function(id) ... end)
 ```
+
+See [classes.md](docs/classes.md#observable) for `Observable`'s full API,
+including its functional compositions.
 
 ## Brass Tacks
 
@@ -162,18 +179,17 @@ that are not, how are they still "performance-oriented"?
   - ✅ Audio: Both backends via `amixer sevents` or `pactl subscribe`.
   - ✅ Media: Both backends via `dbus-monitor` and/or `nc`.
 - **Mix**: Mix of event driven and polling.
-  - 〽️ bat: `udevadm monitor`, but has a 30s optional (but default)
-    poll for better out-of-the-box functionality on systems that may
-    not emit events regularly or for certain changes in state.
+  - 〽️ bat: `udevadm monitor`, but has a 30s optional (but default) poll for
+    better out-of-the-box functionality on systems that may not emit events
+    regularly or for certain changes in state.
 - **Polling by Definition**: Inherently polling vis a vis sampling.
   - ⌛ net: `ip monitor` to detect device changes, polls stats.
   - ⌛ cpu: By definition.
   - ⌛ mem: By definition.
   - ⌛ temp: By definition.
 - **Polling and Feels Bad**: It makes me sad.
-  - ❌ backlight: Polls to detect out of band changes, but is cheap.
-    Changes via the control API are still immediately observed by
-    consumers.
+  - ❌ backlight: Polls to detect out of band changes, but is cheap. Changes via
+    the control API are still immediately observed by consumers.
 
 **How polling is optimized when it is done:**
 
@@ -193,19 +209,19 @@ and more generally, how often the glib loop has to invoke the lua engine.
     are eliminated. This optimization is done universally, not just in polling
     processes.
 
----
+______________________________________________________________________
 
 ## sysinfo
 
 The `sysinfo` module provides system-level information, such as battery status,
-CPU usage, and network rates. Subscribers receive updates regularly via push-based
-callbacks, and new subscribers are notified immediately if the state is already
-known.
+CPU usage, and network rates. Subscribers receive updates regularly via
+push-based callbacks, and new subscribers are notified immediately if the state
+is already known.
 
 ### bat — Battery
 
-Monitors battery charge, status, and power draw across all batteries via `udevadm`.
-Maintains an EMA-smoothed power average for time-remaining estimates.
+Monitors battery charge, status, and power draw across all batteries via
+`udevadm`. Maintains an EMA-smoothed power average for time-remaining estimates.
 
 ```lua
 local bat = require("continuity.sysinfo.bat")
@@ -223,7 +239,7 @@ end)
 
 [Full documentation](docs/sysinfo/bat.md)
 
----
+______________________________________________________________________
 
 ### cpu — CPU
 
@@ -240,7 +256,7 @@ end)
 
 [Full documentation](docs/sysinfo/cpu.md)
 
----
+______________________________________________________________________
 
 ### mem — Memory
 
@@ -258,7 +274,7 @@ end)
 
 [Full documentation](docs/sysinfo/mem.md)
 
----
+______________________________________________________________________
 
 ### net — Network
 
@@ -275,7 +291,7 @@ end)
 
 [Full documentation](docs/sysinfo/net.md)
 
----
+______________________________________________________________________
 
 ### temp — Temperature
 
@@ -295,12 +311,12 @@ end)
 
 [Full documentation](docs/sysinfo/temp.md)
 
----
+______________________________________________________________________
 
 ## media
 
-Aggregates playback state from one or more backends (MPD, MPRIS) into
-individual observable and controllable playback sources. Provides configurable
+Aggregates playback state from one or more backends (MPD, MPRIS) into individual
+observable and controllable playback sources. Provides configurable
 notifications, remote art resolution, and playback control.
 
 While the default configuration will work for the majority of cases out of the
@@ -320,14 +336,14 @@ media.setup({
 })
 
 -- Each returns an unsub function if used in a temporary context, such as a popup or notification.
-media.sources:on_added(function(source) ... end)
+media.sources.additions:subscribe(function(id, source) ... end)
 -- Updates *should* only be fired when something has changed, but exact behaviour depends
 -- on the specific backend and upstream application.
-media.sources:on_updated(function(source)
+media.sources.updates:subscribe(function(id, source)
     -- source.state.title, .artist, .album, .art_path
     -- source.playback.play_pause(), .next(), .previous(), .stop()
 end)
-media.sources:on_removed(function(source_id) ... end)
+media.sources.removals:subscribe(function(source_id) ... end)
 
 media.play_pause() -- play/pause most-recent source
 media.next()       -- skip forward
@@ -336,7 +352,7 @@ media.previous()   -- skip backward
 
 [Full documentation](docs/media.md)
 
----
+______________________________________________________________________
 
 ## audio
 
@@ -348,14 +364,14 @@ backend is also provided.
 
 Two pre-created handles, `Audio.Volume` (sink) and `Audio.Capture` (source), are
 available after `setup`. Subscribers receive a full `AudioState` on each change,
-including port type (speaker, headphones, headset, …) and connection type (analog,
-bluetooth, …) when the backend can derive them.
+including port type (speaker, headphones, headset, …) and connection type
+(analog, bluetooth, …) when the backend can derive them.
 
 In addition to the default handles, all sinks and sources (devices) as well as
 sink-inputs (applications) are available via `audio.sinks`, `audio.sources`, and
 `audio.inputs`, respectively, allowing device selection, individual device
-control, and stream control and piping. See the [full documentation](docs/audio.md)
-for more information.
+control, and stream control and piping. See the
+[full documentation](docs/audio.md) for more information.
 
 ```lua
 local audio = require("continuity.audio")
@@ -387,7 +403,7 @@ end)
 
 -- Fires on every control call, regardless of whether the value changed.
 -- Use this for immediate UI feedback (e.g. a transient popup).
-volume:on_control(function(state)
+volume.actions:subscribe(function(state)
     show_volume_popup(state)
 end)
 
@@ -403,13 +419,13 @@ audio.setup({ backend = require("continuity.audio.backends.alsa")() })
 
 [Full documentation](docs/audio.md)
 
----
+______________________________________________________________________
 
 ## backlight
 
 Controls and monitors display (and keyboard) brightness via sysfs, acpilight, or
 xbacklight. A `primary_display` handle is pre-created and wired to the first
-discovered display device. `on_control` fires on every control call for transient
+discovered display device. `actions` fires on every control call for transient
 UI feedback; `subscribe` fires only on out-of-band changes.
 
 ```lua
@@ -433,7 +449,7 @@ end)
 
 -- Fires on every control call, even when value is unchanged.
 -- Use this for transient UI such as a popup.
-backlight.primary_display:on_control(function(state)
+backlight.primary_display.actions:subscribe(function(state)
     show_brightness_popup(state.brightness)
 end)
 
@@ -449,25 +465,26 @@ backlight.primary_display:set(10)           -- absolute raw step
 
 [Full documentation](docs/backlight.md)
 
----
+______________________________________________________________________
 
 ## alttab
 
 A keyboard-driven client switcher that maintains a focus-ordered stack and hands
 off to a `keygrabber` during an active switch session. The UI is provided by the
-caller via an `AlttabUI` callback table; a notification-based fallback is used if
-none is supplied.
+caller via an `AlttabUI` callback table; a notification-based fallback is used
+if none is supplied.
 
-All keybinds require `held_key` (default "Mod1") to be held. Releasing the held key
-focuses the selected client's screen, switches to that client's tag, and focuses
-and raises the client. Using the `pull_key` also closes the session.
+All keybinds require `held_key` (default "Mod1") to be held. Releasing the held
+key focuses the selected client's screen, switches to that client's tag, and
+focuses and raises the client. Using the `pull_key` also closes the session.
 
 - `select_key` to select next client
 - `mod_key + select_key` to select previous client
 - `pull_key` close the session and moves the selected client to the current
   screen and current primary tag
-- `mod_key + pull_key` close the session and moves the selected client to the current
-  screen and appends the current primary tag without removing other tags.
+- `mod_key + pull_key` close the session and moves the selected client to the
+  current screen and appends the current primary tag without removing other
+  tags.
 - `1,2,...9` moves the selected client to the corresponding tag
 - `mod_key + 1,2,...9` Toggles the corresponding tag on the selected client
 - `escape` close the session without doing anything
@@ -491,7 +508,7 @@ awful.key({ "Mod1", "Shift"}, "Tab", function() alttab.switch(-1) end)
 
 [Full documentation](docs/alttab.md)
 
----
+______________________________________________________________________
 
 ## tools
 
@@ -521,11 +538,12 @@ end)
 
 [Full documentation](docs/tools/find.md)
 
----
+______________________________________________________________________
 
 ### grep
 
-Wraps `rg` (preferred) or `grep`. Results are structured `{ filepath, line_number, text }`.
+Wraps `rg` (preferred) or `grep`. Results are structured
+`{ filepath, line_number, text }`.
 
 ```lua
 local grep = require("continuity.tools.grep")
@@ -547,7 +565,7 @@ end)
 
 [Full documentation](docs/tools/grep.md)
 
----
+______________________________________________________________________
 
 ## Contributing
 
@@ -581,7 +599,7 @@ This is expected, and can be ignored. Many of the backends use long-lived
 processes instead of a `gears.timer`. When Awesome reloads, the process groups
 are killed, and if this happens after the reload transfers all subprocesses to
 the new Awesome instance, the child exits will be reported as
-`Unknown child ... exited with signal 15`. This is confirmation that the
-process properly cleaned itself up, and it is not an error.
+`Unknown child ... exited with signal 15`. This is confirmation that the process
+properly cleaned itself up, and it is not an error.
 
 > **Note**: These will not log when existing Awesome, only when reloading.

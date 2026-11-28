@@ -1,4 +1,4 @@
----@class Emitter<T>
+---@class Emitter<T>     A generic stream of events that can be subscribed to.
 ---@field subscribe      fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun()
 ---@field weak_subscribe fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun()
 ---@field map            fun(self, map: fun(state: T): `S`): Emitter<`S`>
