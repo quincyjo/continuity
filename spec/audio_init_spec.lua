@@ -80,9 +80,10 @@ describe("audio (init)", function()
 			assert.is_not_nil(Audio.sources)
 		end)
 
-		it("Audio.inputs.on_added can be registered before setup() and fires after bind", function()
+		it("Audio.inputs.additions can be registered before setup() and fires after bind", function()
 			local received
-			Audio.inputs:on_added(function(h)
+			Audio.inputs.additions:subscribe(function(event)
+				local h = event.value
 				received = h
 			end)
 			Audio.setup({ backend = make_backend() })
@@ -91,9 +92,10 @@ describe("audio (init)", function()
 			assert.equals("263", received.id)
 		end)
 
-		it("Audio.sinks.on_added can be registered before setup() and fires after bind", function()
+		it("Audio.sinks.additions can be registered before setup() and fires after bind", function()
 			local received
-			Audio.sinks:on_added(function(h)
+			Audio.sinks.additions:subscribe(function(event)
+				local h = event.value
 				received = h
 			end)
 			Audio.setup({ backend = make_backend() })
@@ -103,9 +105,10 @@ describe("audio (init)", function()
 			assert.equals("alsa_output.pci", received.id)
 		end)
 
-		it("Audio.sources.on_added can be registered before setup() and fires after bind", function()
+		it("Audio.sources.additions can be registered before setup() and fires after bind", function()
 			local received
-			Audio.sources:on_added(function(h)
+			Audio.sources.additions:subscribe(function(event)
+				local h = event.value
 				received = h
 			end)
 			Audio.setup({ backend = make_backend() })

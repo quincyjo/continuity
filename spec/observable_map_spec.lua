@@ -12,13 +12,14 @@ describe("Observable", function()
 			obs, add, update, remove = make_observable()
 		end)
 
-		describe("on_added", function()
+		describe("additions", function()
 			it("fires with the mapped item", function()
 				local mapped = obs:map(function(item)
 					return make_item(item.id .. "_out", item.state)
 				end)
 				local fired
-				mapped:on_added(function(item)
+				mapped.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -33,7 +34,8 @@ describe("Observable", function()
 					return { id = item.id .. "_out", state = item.state }
 				end)
 				local fired
-				mapped:on_added(function(item)
+				mapped.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -41,7 +43,7 @@ describe("Observable", function()
 
 				assert.is_not_nil(fired)
 				assert.is_function(fired.subscribe)
-				assert.is_function(fired.on_removed)
+				assert.is_not_nil(fired.removal)
 			end)
 
 			it("fires separately for each added source item", function()
@@ -49,7 +51,7 @@ describe("Observable", function()
 					return make_item(item.id .. "_out", item.state)
 				end)
 				local count = 0
-				mapped:on_added(function()
+				mapped.additions:subscribe(function()
 					count = count + 1
 				end)
 
@@ -60,7 +62,7 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_updated", function()
+		describe("updates", function()
 			it("fires with updated state when output id is unchanged", function()
 				local mapped = obs:map(function(item)
 					return make_item(item.id .. "_out", item.state)
@@ -68,7 +70,8 @@ describe("Observable", function()
 				add(make_item("a", 1))
 
 				local fired
-				mapped:on_updated(function(item)
+				mapped.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -78,7 +81,7 @@ describe("Observable", function()
 				assert.equals("a_out", fired.id)
 			end)
 
-			it("fires on_removed then on_added when output id changes (re-key)", function()
+			it("fires removals then additions when output id changes (re-key)", function()
 				local item_a = make_item("a", "sink")
 				local mapped = obs:map(function(item)
 					return make_item(item.state, item.id)
@@ -86,10 +89,12 @@ describe("Observable", function()
 				add(item_a)
 
 				local removed_id, added_id
-				mapped:on_removed(function(id)
+				mapped.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
-				mapped:on_added(function(item)
+				mapped.additions:subscribe(function(event)
+					local item = event.value
 					added_id = item.id
 				end)
 
@@ -99,14 +104,14 @@ describe("Observable", function()
 				assert.equals("source", added_id)
 			end)
 
-			it("does not fire on_updated when output id changes", function()
+			it("does not fire updates when output id changes", function()
 				local mapped = obs:map(function(item)
 					return make_item(item.state, item.id)
 				end)
 				add(make_item("a", "sink"))
 
 				local called = false
-				mapped:on_updated(function()
+				mapped.updates:subscribe(function()
 					called = true
 				end)
 
@@ -116,7 +121,7 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_removed", function()
+		describe("removals", function()
 			it("fires with the output id when source item is removed", function()
 				local mapped = obs:map(function(item)
 					return make_item(item.id .. "_out", item.state)
@@ -124,7 +129,8 @@ describe("Observable", function()
 				add(make_item("a", 1))
 
 				local removed_id
-				mapped:on_removed(function(id)
+				mapped.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
 
@@ -140,7 +146,8 @@ describe("Observable", function()
 				add(make_item("a", 1))
 
 				local removed_id
-				mapped:on_removed(function(id)
+				mapped.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
 

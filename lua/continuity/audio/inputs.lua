@@ -99,7 +99,7 @@ function inputs.new()
 				observable:update(handle.id, handle.state)
 			end
 			---@cast handle SinkInputHandle|ControllableInternal<SinkInputState>
-			handle:control_event(handle.state)
+			handle.actions:emit(handle.state)
 		end
 
 		SinkInputHandle._methods.adjust_perc = function(self, delta)
@@ -110,7 +110,7 @@ function inputs.new()
 				delta = -self.state.level
 			end
 			if delta == 0 then
-				self:control_event(self.state)
+				self.actions:emit(self.state)
 				return
 			end
 			api_sub.adjust_perc(self.id, delta, function(level, muted)
@@ -135,7 +135,7 @@ function inputs.new()
 			local sink_id = type(target) == "table" and target.id or target
 			api_sub.move(self.id, sink_id, function()
 				---@cast self SinkInputHandle|ControllableInternal<SinkInputState>
-				self:control_event(self.state)
+				self.actions:emit(self.state)
 			end)
 		end
 

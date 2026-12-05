@@ -66,7 +66,7 @@ local function _on_control(handle, brightness, raw)
 		observable:update(handle.id, handle.state)
 	end
 	---@cast handle BacklightHandle|ControllableInternal<BacklightState>
-	handle:control_event(handle.state)
+	handle.actions:emit(handle.state)
 end
 
 local BacklightHandle = class.new("BacklightHandle"):with(ReadyAware):with(Controllable):with(Removable)({
@@ -133,7 +133,7 @@ local function _on_device_added(info)
 	handle.id = info.id
 	handle.steps = info.steps
 	---@cast handle ReadyAwareInternal<BacklightUpdate>
-	handle:push({ brightness = info.brightness, raw = info.raw })
+	handle:emit({ brightness = info.brightness, raw = info.raw })
 	observable:add(handle)
 end
 

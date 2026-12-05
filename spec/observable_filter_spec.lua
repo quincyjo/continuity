@@ -13,13 +13,14 @@ describe("Observable", function()
 			obs, add, update, remove = make_observable()
 		end)
 
-		describe("on_added", function()
+		describe("additions", function()
 			it("fires for items passing the predicate", function()
 				local filtered = obs:filter(function(item)
 					return item.state == "sink"
 				end)
 				local fired
-				filtered:on_added(function(item)
+				filtered.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -34,7 +35,7 @@ describe("Observable", function()
 					return item.state == "sink"
 				end)
 				local called = false
-				filtered:on_added(function()
+				filtered.additions:subscribe(function()
 					called = true
 				end)
 
@@ -44,7 +45,7 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_updated", function()
+		describe("updates", function()
 			it("fires when a passing item is updated and still passes", function()
 				local filtered = obs:filter(function(item)
 					return item.state == "sink"
@@ -52,7 +53,8 @@ describe("Observable", function()
 				add(make_item("a", "sink"))
 
 				local fired
-				filtered:on_updated(function(item)
+				filtered.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -61,14 +63,14 @@ describe("Observable", function()
 				assert.is_not_nil(fired)
 			end)
 
-			it("does not fire on_updated when a failing item is updated", function()
+			it("does not fire updates when a failing item is updated", function()
 				local filtered = obs:filter(function(item)
 					return item.state == "sink"
 				end)
 				add(make_item("a", "source"))
 
 				local called = false
-				filtered:on_updated(function()
+				filtered.updates:subscribe(function()
 					called = true
 				end)
 
@@ -79,14 +81,15 @@ describe("Observable", function()
 		end)
 
 		describe("predicate transitions", function()
-			it("fires on_removed when a passing item transitions to failing", function()
+			it("fires removals when a passing item transitions to failing", function()
 				local filtered = obs:filter(function(item)
 					return item.state == "sink"
 				end)
 				add(make_item("a", "sink"))
 
 				local removed_id
-				filtered:on_removed(function(id)
+				filtered.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
 
@@ -95,14 +98,15 @@ describe("Observable", function()
 				assert.equals("a", removed_id)
 			end)
 
-			it("fires on_added when a failing item transitions to passing", function()
+			it("fires additions when a failing item transitions to passing", function()
 				local filtered = obs:filter(function(item)
 					return item.state == "sink"
 				end)
 				add(make_item("a", "source"))
 
 				local added_id
-				filtered:on_added(function(item)
+				filtered.additions:subscribe(function(event)
+					local item = event.value
 					added_id = item.id
 				end)
 
@@ -112,7 +116,7 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_removed", function()
+		describe("removals", function()
 			it("fires when a passing item is removed from source", function()
 				local filtered = obs:filter(function(item)
 					return item.state == "sink"
@@ -120,7 +124,8 @@ describe("Observable", function()
 				add(make_item("a", "sink"))
 
 				local removed_id
-				filtered:on_removed(function(id)
+				filtered.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
 
@@ -136,7 +141,7 @@ describe("Observable", function()
 				add(make_item("a", "source"))
 
 				local called = false
-				filtered:on_removed(function()
+				filtered.removals:subscribe(function()
 					called = true
 				end)
 
@@ -147,13 +152,13 @@ describe("Observable", function()
 		end)
 
 		describe("auto-disconnect on GC", function()
-			it("stops forwarding on_added events when transformation is dropped and GC'd", function()
+			it("stops forwarding additions events when transformation is dropped and GC'd", function()
 				local fired = false
 				do
 					local t = obs:filter(function()
 						return true
 					end)
-					t:on_added(function()
+					t.additions:subscribe(function()
 						fired = true
 					end)
 					t = nil -- luacheck: ignore
@@ -165,7 +170,7 @@ describe("Observable", function()
 		end)
 
 		describe("source item lifecycle", function()
-			it("does not clear source item _subs when filter removes it from view", function()
+			it("does not clear source item subscriptions when filter removes it from view", function()
 				obs:filter(function(item)
 					return item.state == "sink"
 				end)
@@ -177,11 +182,11 @@ describe("Observable", function()
 				item_a:subscribe(function()
 					sub_fired = true
 				end)
-				item_a:push("anything")
+				item_a:emit("anything")
 				assert.is_true(sub_fired)
 			end)
 
-			it("does not clear source item _removed_cbs when filter removes it from view", function()
+			it("does not clear source item's removal emitter when filter removes it from view", function()
 				obs:filter(function(item)
 					return item.state == "sink"
 				end)

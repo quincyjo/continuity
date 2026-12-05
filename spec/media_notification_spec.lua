@@ -1,5 +1,9 @@
 require("spec.support.awesome_mocks")
 
+local Observable = require("continuity.observable")
+local Subscribable = require("continuity.class.subscribable")
+local Removable = require("continuity.class.removable")
+local class = require("continuity.class")
 local naughty = require("naughty")
 local notifications_fired = {}
 local added_handlers = {}
@@ -60,39 +64,13 @@ package.preload["continuity.media.art"] = function()
 end
 
 local function make_mock_registry()
-	local r = {
-		_added_cbs = {},
-		_updated_cbs = {},
-		_removed_cbs = {},
-		_playback_cbs = {},
-	}
-	r.on_added = function(_, cb)
-		r._added_cbs[#r._added_cbs + 1] = cb
-	end
-	r.on_updated = function(_, cb)
-		r._updated_cbs[#r._updated_cbs + 1] = cb
-	end
-	r.on_removed = function(_, cb)
-		r._removed_cbs[#r._removed_cbs + 1] = cb
-	end
-	r.on_playback_action = function(cb)
-		r._playback_cbs[#r._playback_cbs + 1] = cb
-	end
-	r.fire_updated = function(s)
-		for _, cb in ipairs(r._updated_cbs) do
-			cb(s)
-		end
-	end
-	r.fire_added = function(s)
-		for _, cb in ipairs(r._added_cbs) do
-			cb(s)
-		end
-	end
-	r.fire_removed = function(id)
-		for _, cb in ipairs(r._removed_cbs) do
-			cb(id)
-		end
-	end
+	local r
+	r = Observable({
+		on_playback_action = function(cb)
+			r._playback_cbs[#r._playback_cbs + 1] = cb
+		end,
+	})
+	r._playback_cbs = {}
 	r.fire_playback = function(s, a)
 		for _, cb in ipairs(r._playback_cbs) do
 			cb(s, a)
@@ -111,15 +89,15 @@ describe("notification", function()
 		pending_art_callbacks = {}
 	end)
 
-	local function make_source(id, state)
-		return {
-			id = id,
-			name = id,
-			state = state or {},
+	local MockSource = class.new("MockSource"):with(Subscribable):with(Removable)({
+		methods = {
 			active = function(self)
 				return self.state.title ~= nil or self.state.status == "playing"
 			end,
-		}
+		},
+	})
+	local function make_source(id, state)
+		return MockSource({ id = id, name = id, state = state or {} })
 	end
 
 	-- Helper: fake D-Bus notification object.
@@ -136,7 +114,7 @@ describe("notification", function()
 		it("fires on first playing track", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", {
+			mock_reg:add(make_source("mpris:spotify", {
 				title = "Song",
 				artist = "Artist",
 				status = "playing",
@@ -152,64 +130,64 @@ describe("notification", function()
 				artist = "Artist",
 				status = "playing",
 			})
-			mock_reg.fire_updated(source)
-			mock_reg.fire_updated(source)
+			mock_reg:add(source)
+			mock_reg:update(source.id, source.state)
 			assert.equals(1, #notifications_fired)
 		end)
 
 		it("fires again when title changes", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song A", status = "playing" }))
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song B", status = "playing" }))
+			mock_reg:add(make_source("mpris:spotify", { title = "Song A", status = "playing" }))
+			mock_reg:update("mpris:spotify", { title = "Song B", status = "playing" })
 			assert.equals(2, #notifications_fired)
 		end)
 
 		it("uses title|artist as identity", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpd:localhost", {
+			mock_reg:add(make_source("mpd:localhost", {
 				title = "Song A",
 				artist = "Artist",
 				status = "playing",
 			}))
-			mock_reg.fire_updated(make_source("mpd:localhost", {
+			mock_reg:update("mpd:localhost", {
 				title = "Song B",
 				artist = "Artist",
 				status = "playing",
-			}))
+			})
 			assert.equals(2, #notifications_fired)
 		end)
 
 		it("does not fire again when title changes but track_id is unchanged (live-stream metadata)", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:browser", {
+			mock_reg:add(make_source("mpris:browser", {
 				title = "Stream Title A",
 				track_id = "/org/mpris/MediaPlayer2/Track/1",
 				status = "playing",
 			}))
-			mock_reg.fire_updated(make_source("mpris:browser", {
+			mock_reg:update("mpris:browser", {
 				title = "Stream Title B",
 				track_id = "/org/mpris/MediaPlayer2/Track/1",
 				status = "playing",
-			}))
+			})
 			assert.equals(1, #notifications_fired)
 		end)
 
 		it("fires again when track_id changes even if title is unchanged", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:browser", {
+			mock_reg:add(make_source("mpris:browser", {
 				title = "Same Title",
 				track_id = "/org/mpris/MediaPlayer2/Track/1",
 				status = "playing",
 			}))
-			mock_reg.fire_updated(make_source("mpris:browser", {
+			mock_reg:update("mpris:browser", {
 				title = "Same Title",
 				track_id = "/org/mpris/MediaPlayer2/Track/2",
 				status = "playing",
-			}))
+			})
 			assert.equals(2, #notifications_fired)
 		end)
 
@@ -219,38 +197,38 @@ describe("notification", function()
 			-- track just because the sentinels match.
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:browser", {
+			mock_reg:add(make_source("mpris:browser", {
 				title = "Stream Title A",
 				track_id = "",
 				status = "playing",
 			}))
-			mock_reg.fire_updated(make_source("mpris:browser", {
+			mock_reg:update("mpris:browser", {
 				title = "Stream Title B",
 				track_id = "",
 				status = "playing",
-			}))
+			})
 			assert.equals(2, #notifications_fired)
 		end)
 
 		it("fires again when track_id appears where it was previously absent", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:browser", {
+			mock_reg:add(make_source("mpris:browser", {
 				title = "Same Title",
 				status = "playing",
 			}))
-			mock_reg.fire_updated(make_source("mpris:browser", {
+			mock_reg:update("mpris:browser", {
 				title = "Same Title",
 				track_id = "/org/mpris/MediaPlayer2/Track/1",
 				status = "playing",
-			}))
+			})
 			assert.equals(2, #notifications_fired)
 		end)
 
 		it("does not fire when status is not playing", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpd:localhost", {
+			mock_reg:add(make_source("mpd:localhost", {
 				title = "Song",
 				artist = "Artist",
 				status = "paused",
@@ -261,16 +239,16 @@ describe("notification", function()
 		it("does not fire when status is nil", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpd:localhost", { title = "Song" }))
+			mock_reg:add(make_source("mpd:localhost", { title = "Song" }))
 			assert.equals(0, #notifications_fired)
 		end)
 
 		it("destroys notifcations for a source that goes inactive", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpd:localhost", { title = "Song", status = "playing" }))
+			mock_reg:add(make_source("mpd:localhost", { title = "Song", status = "playing" }))
 			assert.equals(1, #notifications_fired)
-			mock_reg.fire_updated(make_source("mpd:localhost", { title = nil, status = "stopped" }))
+			mock_reg:update("mpd:localhost", { title = nil, status = "stopped" })
 			local notif = notifications_fired[1]
 			assert.is_true(notif._private.is_destroyed)
 		end)
@@ -280,7 +258,7 @@ describe("notification", function()
 		it("uses source playback title as title", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", {
+			mock_reg:add(make_source("mpris:spotify", {
 				title = "Song",
 				artist = "Artist",
 				status = "playing",
@@ -291,7 +269,7 @@ describe("notification", function()
 		it("formats with both title and artist", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", {
+			mock_reg:add(make_source("mpris:spotify", {
 				title = "Song",
 				artist = "Artist",
 				status = "playing",
@@ -303,7 +281,7 @@ describe("notification", function()
 		it("falls back to Unknown for nil artist", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song", status = "playing" }))
+			mock_reg:add(make_source("mpris:spotify", { title = "Song", status = "playing" }))
 			assert.equals("Song", notifications_fired[1].opts.title)
 			assert.equals("Unknown", notifications_fired[1].opts.message)
 		end)
@@ -311,7 +289,7 @@ describe("notification", function()
 		it("sets timeout to 6", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song", status = "playing" }))
+			mock_reg:add(make_source("mpris:spotify", { title = "Song", status = "playing" }))
 			assert.equals(6, notifications_fired[1].opts.timeout)
 		end)
 	end)
@@ -324,7 +302,7 @@ describe("notification", function()
 					return { title = "custom", message = "custom msg" }
 				end,
 			})
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song", status = "playing" }))
+			mock_reg:add(make_source("mpris:spotify", { title = "Song", status = "playing" }))
 			assert.equals("custom", notifications_fired[1].opts.title)
 			assert.equals("custom msg", notifications_fired[1].opts.message)
 		end)
@@ -336,7 +314,7 @@ describe("notification", function()
 					return nil
 				end,
 			})
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song", status = "playing" }))
+			mock_reg:add(make_source("mpris:spotify", { title = "Song", status = "playing" }))
 			assert.equals(0, #notifications_fired)
 		end)
 
@@ -350,7 +328,7 @@ describe("notification", function()
 					return { title = "t" }
 				end,
 			})
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song", status = "playing" }))
+			mock_reg:add(make_source("mpris:spotify", { title = "Song", status = "playing" }))
 			assert.equals("mpris:spotify", received_source.id)
 			assert.is_nil(received_icon) -- art mock resolves nil
 		end)
@@ -360,9 +338,9 @@ describe("notification", function()
 		it("destroys previous notification for same source before creating new one", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song A", status = "playing" }))
+			mock_reg:add(make_source("mpris:spotify", { title = "Song A", status = "playing" }))
 			local first = notifications_fired[1]
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song B", status = "playing" }))
+			mock_reg:update("mpris:spotify", { title = "Song B", status = "playing" })
 			assert.is_true(first._private.is_destroyed)
 			assert.equals(2, #notifications_fired)
 		end)
@@ -370,9 +348,9 @@ describe("notification", function()
 		it("does not destroy notification from a different source", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song", status = "playing" }))
+			mock_reg:add(make_source("mpris:spotify", { title = "Song", status = "playing" }))
 			local first = notifications_fired[1]
-			mock_reg.fire_updated(make_source("mpris:vlc", { title = "Other", status = "playing" }))
+			mock_reg:add(make_source("mpris:vlc", { title = "Other", status = "playing" }))
 			assert.is_false(first._private.is_destroyed)
 		end)
 
@@ -387,9 +365,9 @@ describe("notification", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
 			local source = make_source("mpris:spotify", { title = "Song A", status = "playing" })
-			mock_reg.fire_updated(source) -- art cb #1 queued (captured_identity = A)
+			mock_reg:add(source) -- art cb #1 queued (captured_identity = A)
 			source.state.title = "Song B"
-			mock_reg.fire_updated(source) -- art cb #2 queued (captured_identity = B); last_identity = B
+			mock_reg:update(source.id, source.state) -- art cb #2 queued (captured_identity = B); last_identity = B
 			-- Resolve in reverse: Song B's callback fires first (correct notification),
 			-- then Song A's stale callback fires and must bail.
 			flush_art_reverse()
@@ -403,13 +381,13 @@ describe("notification", function()
 		it("clears identity so re-added source fires a fresh notification", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", {
+			mock_reg:add(make_source("mpris:spotify", {
 				title = "Song",
 				artist = "Artist",
 				status = "playing",
 			}))
-			mock_reg.fire_removed("mpris:spotify")
-			mock_reg.fire_updated(make_source("mpris:spotify", {
+			mock_reg:remove("mpris:spotify")
+			mock_reg:add(make_source("mpris:spotify", {
 				title = "Song",
 				artist = "Artist",
 				status = "playing",
@@ -444,9 +422,9 @@ describe("notification", function()
 			notification.new(mock_reg, nil)
 			-- on_source_updated with status="stopped" registers the source without firing
 			-- a notification or setting current_title (status guard skips both).
-			mock_reg.fire_updated(make_source("spotify", { status = "stopped" }))
+			mock_reg:add(make_source("spotify", { status = "stopped" }))
 			-- MPRIS moves to playing: current_title is set at the top of on_source_updated.
-			mock_reg.fire_updated(make_source("spotify", { title = "Song A", status = "playing" }))
+			mock_reg:update("spotify", { title = "Song A", status = "playing" })
 			local dbus = make_dbus_notif()
 			fire_added(dbus, { freedesktop_hints = {}, title = "Song A" })
 			assert.is_true(dbus.ignore)
@@ -460,10 +438,10 @@ describe("notification", function()
 			art_deferred = true
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("spotify", { title = "Song A", status = "playing" }))
+			mock_reg:add(make_source("spotify", { title = "Song A", status = "playing" }))
 			flush_art() -- resolves Song A's art; last_notified_title = "Song A"
 			-- MPRIS moves to Song B: current_title = "Song B", art for B deferred.
-			mock_reg.fire_updated(make_source("spotify", { title = "Song B", status = "playing" }))
+			mock_reg:update("spotify", { title = "Song B", status = "playing" })
 			-- last_notified_title is still "Song A"; D-Bus for Song A must be suppressed.
 			local dbus = make_dbus_notif()
 			fire_added(dbus, { freedesktop_hints = {}, title = "Song A" })
@@ -476,14 +454,14 @@ describe("notification", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
 			-- Source must be registered before D-Bus can be parked against it.
-			mock_reg.fire_updated(make_source("spotify", { status = "stopped" }))
+			mock_reg:add(make_source("spotify", { status = "stopped" }))
 			local dbus = make_dbus_notif()
 			-- D-Bus arrives before MPRIS title update: parked.
 			fire_added(dbus, { freedesktop_hints = {}, title = "Song B" })
 			assert.is_false(dbus._private.is_destroyed)
 			-- MPRIS update fires: current_title set at top of on_source_updated destroys
 			-- the parked notification before our own notification is created.
-			mock_reg.fire_updated(make_source("spotify", { title = "Song B", status = "playing" }))
+			mock_reg:update("spotify", { title = "Song B", status = "playing" })
 			assert.is_true(dbus._private.is_destroyed)
 		end)
 
@@ -495,7 +473,7 @@ describe("notification", function()
 			fire_added(dbus, { freedesktop_hints = {}, title = "Some Song" })
 			assert.is_false(dbus._private.is_destroyed)
 			-- A subsequent on_source_updated with matching title must NOT destroy it (not parked).
-			mock_reg.fire_updated(make_source("spotify", { title = "Some Song", status = "playing" }))
+			mock_reg:add(make_source("spotify", { title = "Some Song", status = "playing" }))
 			assert.is_false(dbus._private.is_destroyed)
 		end)
 
@@ -504,8 +482,8 @@ describe("notification", function()
 			notification.new(mock_reg, nil)
 			-- Populate tracked_sources and current_title so the freedesktop_hints check is
 			-- the actual discriminator, not a vacuously-empty tracked_sources loop.
-			mock_reg.fire_updated(make_source("spotify", { status = "stopped" }))
-			mock_reg.fire_updated(make_source("spotify", { title = "Song A", status = "playing" }))
+			mock_reg:add(make_source("spotify", { status = "stopped" }))
+			mock_reg:update("spotify", { title = "Song A", status = "playing" })
 			-- make_dbus_notif() is reused for its bare notification structure; this object
 			-- represents an internal naughty.notification (no freedesktop_hints), not a D-Bus one.
 			local our_notif = make_dbus_notif()
@@ -518,8 +496,8 @@ describe("notification", function()
 		it("clears tracked_ids so removed source is no longer suppressed", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
-			mock_reg.fire_updated(make_source("mpris:spotify", { title = "Song A", status = "playing" }))
-			mock_reg.fire_removed("mpris:spotify")
+			mock_reg:add(make_source("mpris:spotify", { title = "Song A", status = "playing" }))
+			mock_reg:remove("mpris:spotify")
 			-- D-Bus notification with the previously playing title must not be suppressed.
 			local dbus = make_dbus_notif()
 			fire_added(dbus, { freedesktop_hints = {}, title = "Song A" })
@@ -533,7 +511,7 @@ describe("notification", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
 			local source = make_source("mpris:spotify", { title = "Song A", status = "playing" })
-			mock_reg.fire_updated(source)
+			mock_reg:add(source)
 			assert.equals(1, #notifications_fired)
 			local reset_count = 0
 			notifications_fired[1].reset_timeout = function(_self)
@@ -549,7 +527,7 @@ describe("notification", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
 			local source = make_source("mpris:spotify", { title = "Song A", status = "playing" })
-			mock_reg.fire_updated(source)
+			mock_reg:add(source)
 			assert.equals(1, #notifications_fired)
 			-- Identity will change: on_playback_action must not fire
 			source.state.title = "Song B"
@@ -562,7 +540,7 @@ describe("notification", function()
 			local mock_reg = make_mock_registry()
 			local n = notification.new(mock_reg, nil)
 			local source = make_source("mpris:spotify", { title = "Song A", status = "playing" })
-			mock_reg.fire_updated(source)
+			mock_reg:add(source)
 			assert.equals(1, #notifications_fired)
 			-- Simulate user dismissing the notification before previous fires.
 			n:destroy_all()
@@ -575,7 +553,7 @@ describe("notification", function()
 			local mock_reg = make_mock_registry()
 			notification.new(mock_reg, nil)
 			local source = make_source("mpris:spotify", { title = "Song A", status = "playing" })
-			mock_reg.fire_updated(source)
+			mock_reg:add(source)
 			assert.equals(1, #notifications_fired)
 			mock_reg.fire_playback(source, "next")
 			assert.equals(1, #notifications_fired)

@@ -128,7 +128,7 @@ function devices.new()
 			if changed then
 				observable:update(handle.id, handle.state)
 			end
-			handle:control_event(handle.state)
+			handle.actions:emit(handle.state)
 		end
 
 		AudioDevice._methods.adjust_perc = function(self, delta)
@@ -138,7 +138,7 @@ function devices.new()
 				delta = -self.state.level
 			end
 			if delta == 0 then
-				self:control_event(self.state)
+				self.actions:emit(self.state)
 				return
 			end
 			api_sub.adjust_perc(self.id, delta, function(level, muted)
@@ -161,14 +161,14 @@ function devices.new()
 
 		AudioDevice._methods.set_default = function(self)
 			api_sub.set_default(self.id, function()
-				self:control_event(self.state)
+				self.actions:emit(self.state)
 			end)
 		end
 
 		AudioDevice._methods.set_port = function(self, port)
 			local port_name = type(port) == "table" and port.name or port
 			api_sub.set_port(self.id, port_name, function()
-				self:control_event(self.state)
+				self.actions:emit(self.state)
 			end)
 		end
 

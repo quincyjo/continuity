@@ -25,7 +25,8 @@ describe("audio.inputs registry", function()
 	describe("handles.add", function()
 		it("fires on_input_added with the handle", function()
 			local received
-			inst:on_added(function(h)
+			inst.additions:subscribe(function(event)
+				local h = event.value
 				received = h
 			end)
 			handles.add("263", { level = 41, muted = false, name = "Spotify", sink = 57 }, { app_name = "spotify" })
@@ -85,7 +86,8 @@ describe("audio.inputs registry", function()
 
 		it("fires on_input_removed with the id", function()
 			local removed_id
-			inst:on_removed(function(id)
+			inst.removals:subscribe(function(event)
+				local id = event.id
 				removed_id = id
 			end)
 			handles.remove("263")
@@ -99,7 +101,7 @@ describe("audio.inputs registry", function()
 
 		it("does nothing for unknown id", function()
 			local called = false
-			inst:on_removed(function()
+			inst.removals:subscribe(function()
 				called = true
 			end)
 			handles.remove("999")
@@ -110,7 +112,7 @@ describe("audio.inputs registry", function()
 	describe("on_input_added / on_input_removed unsubscribe", function()
 		it("on_input_added returns an unsubscribe function that stops callbacks", function()
 			local count = 0
-			local unsub = inst:on_added(function()
+			local unsub = inst.additions:subscribe(function()
 				count = count + 1
 			end)
 			handles.add("263", { level = 41, muted = false })
@@ -121,7 +123,7 @@ describe("audio.inputs registry", function()
 
 		it("on_input_removed returns an unsubscribe function", function()
 			local count = 0
-			local unsub = inst:on_removed(function()
+			local unsub = inst.removals:subscribe(function()
 				count = count + 1
 			end)
 			handles.add("263", { level = 41, muted = false })
@@ -165,7 +167,8 @@ describe("audio.inputs registry", function()
 
 		it("fires on_input_updated with the handle", function()
 			local updated
-			inst:on_updated(function(h)
+			inst.updates:subscribe(function(event)
+				local h = event.value
 				updated = h
 			end)
 			handles.update("263", { level = 60 })
@@ -175,7 +178,7 @@ describe("audio.inputs registry", function()
 
 		it("does not fire on_input_updated when state is unchanged", function()
 			local count = 0
-			inst:on_updated(function()
+			inst.updates:subscribe(function()
 				count = count + 1
 			end)
 			handles.update("263", { level = 41 })
@@ -184,7 +187,7 @@ describe("audio.inputs registry", function()
 
 		it("does nothing for unknown id", function()
 			local count = 0
-			inst:on_updated(function()
+			inst.updates:subscribe(function()
 				count = count + 1
 			end)
 			handles.update("999", { level = 50 })

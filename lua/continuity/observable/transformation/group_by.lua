@@ -53,12 +53,12 @@ function GroupBy.new(observable, group_by)
 		end
 	end
 
-	local function on_added(observed)
+	local function on_addition(observed)
 		local key = group_by(observed)
 		add_to_group(observed, key)
 	end
 
-	local function on_updated(observed)
+	local function on_update(observed)
 		local new_key = group_by(observed)
 		local old_key = group_for[observed.id]
 		if new_key ~= old_key then
@@ -67,15 +67,15 @@ function GroupBy.new(observable, group_by)
 		end
 	end
 
-	local function on_removed(id)
+	local function on_removal(id)
 		local key = group_for[id]
 		remove_from_group(id, key)
 	end
 
 	return Transformation.new(observable, self, {
-		on_added = on_added,
-		on_updated = on_updated,
-		on_removed = on_removed,
+		on_addition = on_addition,
+		on_update = on_update,
+		on_removal = on_removal,
 	})
 end
 

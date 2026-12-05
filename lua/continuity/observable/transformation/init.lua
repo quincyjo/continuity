@@ -1,22 +1,30 @@
+local Scope = require("continuity.util.scope")
+
 local ObservableTransformation = {}
 
 ---@generic T, S
 ---@param origin Observable<T>
 ---@param transformation Observable<S>
----@param binding { on_added: fun(observed: T), on_updated: fun(observed: T), on_removed: fun(id: string) }
+---@param binding { on_addition: fun(observed: T), on_update: fun(observed: T), on_removal: fun(id: string) }
 ---@return Observable<S>
 function ObservableTransformation.new(origin, transformation, binding)
 	for _, observed in pairs(origin:all()) do
-		binding.on_added(observed)
+		binding.on_addition(observed)
 	end
 
-	transformation._on_added = binding.on_added
-	transformation._on_updated = binding.on_updated
-	transformation._on_removed = binding.on_removed
+	local scope = Scope()
 
-	origin:weak_on_added(binding.on_added)
-	origin:weak_on_updated(binding.on_updated)
-	origin:weak_on_removed(binding.on_removed)
+	scope(origin.additions:weak_subscribe(function(event)
+		binding.on_addition(event.value)
+	end))
+	scope(origin.updates:weak_subscribe(function(event)
+		binding.on_update(event.value)
+	end))
+	scope(origin.removals:weak_subscribe(function(event)
+		binding.on_removal(event.id)
+	end))
+
+	transformation._scope = scope
 
 	return transformation
 end

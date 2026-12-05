@@ -1,30 +1,31 @@
----@class Controllable<T>
----@field on_control      fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun()
----@field weak_on_control fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun()
+---@class Controllable<T> Mixin that exposes an emitter for actions taken on the instance via `actions`.
+---@field actions         Emitter<T>
+---@field on_control      fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.actions:subscribe`.
+---@field weak_on_control fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.actions:weak_subscribe`.
 
 ---@class ControllableInternal<T> : Controllable<T>
----@field control_event fun(self, state: T)
+---@field control_event fun(self, state: T) Deprecated; use `self.actions:emit`.
 
 local class = require("continuity.class")
-local Subscriptions = require("continuity.util.subscriptions")
+local Emitter = require("continuity.class.emitter")
 
 ---@type CombinableClass<ControllableInternal>
 local Controllable = class.new("Controllable")({
 	init = function(inst)
-		inst._control_cbs = Subscriptions()
+		inst.actions = Emitter()
 	end,
 	teardown = function(inst)
-		Subscriptions.teardown(inst._control_cbs)
+		class.of(inst.actions).teardown(inst.actions)
 	end,
 	methods = {
 		on_control = function(self, cb, opts)
-			return self._control_cbs:add(cb, opts)
+			return self.actions:subscribe(cb, opts)
 		end,
 		weak_on_control = function(self, cb, opts)
-			return self._control_cbs:weak_add(cb, opts)
+			return self.actions:weak_subscribe(cb, opts)
 		end,
 		control_event = function(self, state)
-			self._control_cbs:fire(state)
+			self.actions:emit(state)
 		end,
 	},
 })

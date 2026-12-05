@@ -5,16 +5,16 @@ both sinks (output) and sources (input). Sink inputs (individual applications)
 are supported when using the PulseAudio backend.
 
 Change detection is push-based, a long-lived subscription process
-(`pactl subscribe` or `amixer sevents`) delivers events immediately rather
-than polling on a timer.
+(`pactl subscribe` or `amixer sevents`) delivers events immediately rather than
+polling on a timer.
 
 Two pre-created handles are exposed as module-level fields: `Audio.Volume` for
 the default sink and `Audio.Capture` for the default source.
 
 ## Setup
 
-Call `setup` once in `rc.lua`. It starts the backend and begins delivering events
-to all registered callbacks.
+Call `setup` once in `rc.lua`. It starts the backend and begins delivering
+events to all registered callbacks.
 
 ```lua
 require("continuity.audio").setup()
@@ -34,8 +34,8 @@ require("continuity.audio").setup({
 ### Handles
 
 `Audio.Volume` and `Audio.Capture` are available immediately immediately with
-`require`. Callbacks registered before `setup` will be fired once the
-backend delivers its first event.
+`require`. Callbacks registered before `setup` will be fired once the backend
+delivers its first event.
 
 ```lua
 local audio   = require("continuity.audio")
@@ -97,27 +97,29 @@ unsub()  -- stop receiving updates
 > matches the previous device. Consumers should update display of these fields
 > when `subscribe` fires. See [Wibox widget](#wibox-widget)
 
-### Control Feedback with `on_control`
+### Control Feedback with `actions`
 
-`on_control` fires on every control call (`adjust_perc`, `set_perc`,
-`toggle_mute`) regardless of whether the resulting value changed. Use this for
-immediate transient UI, such as a volume popup that should appear on every
-keypress even when the level is already at 100%.
+Inherited from [Controllable](classes.md#controllable).
 
-`subscribe` is for persistent state observers; `on_control` is for ephemeral
+`actions` fires on every control call (`adjust_perc`, `set_perc`, `toggle_mute`)
+regardless of whether the resulting value changed. Use this for immediate
+transient UI, such as a volume popup that should appear on every keypress even
+when the level is already at 100%.
+
+`subscribe` is for persistent state observers; `actions` is for ephemeral
 feedback.
 
 ```lua
-volume:on_control(function(state)
+volume.actions:subscribe(function(state)
     show_volume_popup(state)
 end)
 ```
 
-`on_control` also returns an unsubscribe function.
+`actions:subscribe` also returns an unsubscribe function.
 
 ### Controlling Volume
 
-All control methods fire asynchronously and notify `on_control` subscribers
+All control methods fire asynchronously and notify `actions` subscribers
 immediately on success.
 
 ```lua
@@ -128,17 +130,18 @@ volume:toggle_mute()     -- toggle mute state
 ```
 
 `adjust_perc` clamps the delta to keep the result in [0, 100]. If the clamped
-delta is 0, `on_control` is still fired with the current state.
+delta is 0, `actions` is still fired with the current state.
 
 ### Switching Ports (PulseAudio)
 
 When a device has multiple ports (e.g. speakers and headphones on a built-in
 audio chip), `set_port` switches the active port by name. The state update is
 optimistic — `state.port` and `state.port_type` are patched immediately on
-success and `on_control` fires before the next pactl event arrives.
+success and `actions` fires before the next pactl event arrives.
 
 ```lua
-audio.sinks:on_added(function(handle)
+audio.sinks.additions:subscribe(function(event)
+	local id, handle = event.id, event.value
     -- Inspect available ports.
     for _, port in ipairs(handle.state.ports or {}) do
         print(port.name, port.description, port.availability)
@@ -161,18 +164,17 @@ end)
 `Audio.Volume`, `Audio.Capture`, and every handle returned by `audio.sinks` and
 `audio.sources` share the same shape:
 
-| Field | Type | Description | Backends |
-|---|---|---|---|
-| `id` | `string` | Numeric device index (as string, e.g. `"57"`) | all |
-| `name` | `string?` | Internal device name (e.g. `"alsa_output.pci-..."`) | all<sup>1</sup> |
-| `description` | `string?` | Human-readable label (e.g. `"Built-in Audio Analog Stereo"`) | all<sup>1</sup> |
-| `state.level` | `integer` | Volume 0–100 | all |
-| `state.muted` | `boolean` | Mute state | all |
-| `state.is_default` | `boolean` | Whether this is the current default device | all |
-| `state.port` | `string?` | Raw active port name | PulseAudio |
-| `state.port_type` | `string?` | `"speaker"`, `"headphones"`, `"headset"`, `"hdmi"`, `"mic"`, `"headset-mic"` | PulseAudio |
-| `state.connection` | `string?` | `"analog"`, `"bluetooth"`, `"hdmi"`, `"usb"` | PulseAudio |
-
+| Field              | Type      | Description                                                                  | Backends        |
+| ------------------ | --------- | ---------------------------------------------------------------------------- | --------------- |
+| `id`               | `string`  | Numeric device index (as string, e.g. `"57"`)                                | all             |
+| `name`             | `string?` | Internal device name (e.g. `"alsa_output.pci-..."`)                          | all<sup>1</sup> |
+| `description`      | `string?` | Human-readable label (e.g. `"Built-in Audio Analog Stereo"`)                 | all<sup>1</sup> |
+| `state.level`      | `integer` | Volume 0–100                                                                 | all             |
+| `state.muted`      | `boolean` | Mute state                                                                   | all             |
+| `state.is_default` | `boolean` | Whether this is the current default device                                   | all             |
+| `state.port`       | `string?` | Raw active port name                                                         | PulseAudio      |
+| `state.port_type`  | `string?` | `"speaker"`, `"headphones"`, `"headset"`, `"hdmi"`, `"mic"`, `"headset-mic"` | PulseAudio      |
+| `state.connection` | `string?` | `"analog"`, `"bluetooth"`, `"hdmi"`, `"usb"`                                 | PulseAudio      |
 
 > <sup>1</sup> For ALSA, `name` and `description` are the same as `id`.
 
@@ -180,18 +182,18 @@ end)
 
 Handles returned by `audio.inputs` expose:
 
-| Field | Type | Description |
-|---|---|---|
-| `id` | `string` | Sink input index (as string) |
-| `app_name` | `string?` | Application name, if reported by the backend |
-| `icon_name` | `string?` | Icon name, if reported by the backend |
-| `role` | `string?` | Media role (e.g. `"music"`, `"notification"`, `"video"`) |
-| `binary` | `string?` | Process binary name (e.g. `"spotify"`, `"Discord"`) |
-| `state.level` | `integer` | Volume 0–100 |
-| `state.muted` | `boolean` | Mute state |
-| `state.corked` | `boolean` | Whether the stream is corked (explicitly paused by the application) |
-| `state.name` | `string?` | Stream name |
-| `state.sink` | `integer?` | Sink index this input is routed to |
+| Field          | Type       | Description                                                         |
+| -------------- | ---------- | ------------------------------------------------------------------- |
+| `id`           | `string`   | Sink input index (as string)                                        |
+| `app_name`     | `string?`  | Application name, if reported by the backend                        |
+| `icon_name`    | `string?`  | Icon name, if reported by the backend                               |
+| `role`         | `string?`  | Media role (e.g. `"music"`, `"notification"`, `"video"`)            |
+| `binary`       | `string?`  | Process binary name (e.g. `"spotify"`, `"Discord"`)                 |
+| `state.level`  | `integer`  | Volume 0–100                                                        |
+| `state.muted`  | `boolean`  | Mute state                                                          |
+| `state.corked` | `boolean`  | Whether the stream is corked (explicitly paused by the application) |
+| `state.name`   | `string?`  | Stream name                                                         |
+| `state.sink`   | `integer?` | Sink index this input is routed to                                  |
 
 ## Wibox Widget
 
@@ -222,8 +224,8 @@ audio.Volume:subscribe(update)
 
 A widget showing the volume and description. Note that `description` is re-read
 from the handle when subscribe fires. This is only necessary when using the
-Pulse backend **and** working with `audio.Volume` or `audio.Capture`
-directly, not `audio.sinks` or `audio.sources`.
+Pulse backend **and** working with `audio.Volume` or `audio.Capture` directly,
+not `audio.sinks` or `audio.sources`.
 
 ```lua
 local volume_widget = wibox.widget {
@@ -269,18 +271,23 @@ awful.keyboard.append_global_keybindings({
 
 ### Lifecycle
 
+Inherited from [Observable](classes.md#observable).
+
 ```lua
 local audio = require("continuity.audio")
 
-audio.sinks:on_added(function(handle)
+audio.sinks.additions:subscribe(function(event)
+	local id, handle = event.id, event.value
     print("sink added:", handle.id, handle.description)
 end)
 
-audio.sinks:on_updated(function(handle)
+audio.sinks.updates:subscribe(function(event)
+	local id, handle = event.id, event.value
     print("sink updated:", handle.id, "default:", handle.state.is_default)
 end)
 
-audio.sinks:on_removed(function(id)
+audio.sinks.removals:subscribe(function(event)
+	local id = event.id
     print("sink removed:", id)
 end)
 
@@ -290,7 +297,7 @@ for _, handle in ipairs(sinks) do
 end
 ```
 
-All three registration functions return an unsubscribe function. See
+All three `subscribe` calls return an unsubscribe function. See
 [Device Handle](#device-handle) for fields.
 
 ### Per-Handle Subscriptions and Control
@@ -298,7 +305,8 @@ All three registration functions return an unsubscribe function. See
 Individual sink handles expose the same subscription API as `Audio.Volume`:
 
 ```lua
-audio.sinks:on_added(function(handle)
+audio.sinks.additions:subscribe(function(event)
+	local id, handle = event.id, event.value
     handle:subscribe(function(state)
         print("sink", handle.id, "level:", state.level, "default:", state.is_default)
     end)
@@ -308,7 +316,8 @@ end)
 ### Changing the Default Sink
 
 ```lua
-audio.sinks:on_added(function(handle)
+audio.sinks.additions:subscribe(function(event)
+	local id, handle = event.id, event.value
     -- Make this sink the default output.
     handle:set_default()
 end)
@@ -324,18 +333,23 @@ lifecycle.
 
 ### Lifecycle
 
+Inherited from [Observable](classes.md#observable).
+
 ```lua
 local audio = require("continuity.audio")
 
-audio.sources:on_added(function(handle)
+audio.sources.additions:subscribe(function(event)
+	local id, handle = event.id, event.value
     print("source added:", handle.id, handle.description)
 end)
 
-audio.sources:on_updated(function(handle)
+audio.sources.updates:subscribe(function(event)
+	local id, handle = event.id, event.value
     print("source updated:", handle.id, "default:", handle.state.is_default)
 end)
 
-audio.sources:on_removed(function(id)
+audio.sources.removals:subscribe(function(event)
+	local id = event.id
     print("source removed:", id)
 end)
 
@@ -345,7 +359,7 @@ for _, handle in ipairs(sources) do
 end
 ```
 
-All three registration functions return an unsubscribe function. See
+All three `subscribe` calls return an unsubscribe function. See
 [Device Handle](#device-handle) for fields.
 
 ### Per-Handle Subscriptions and Control
@@ -353,7 +367,8 @@ All three registration functions return an unsubscribe function. See
 Individual source handles expose the same subscription API as `Audio.Capture`:
 
 ```lua
-audio.sources:on_added(function(handle)
+audio.sources.additions:subscribe(function(event)
+	local id, handle = event.id, event.value
     handle:subscribe(function(state)
         print("source", handle.id, "level:", state.level, "default:", state.is_default)
     end)
@@ -363,7 +378,8 @@ end)
 ### Changing the Default Source
 
 ```lua
-audio.sources:on_added(function(handle)
+audio.sources.additions:subscribe(function(event)
+	local id, handle = event.id, event.value
     handle:set_default()
 end)
 ```
@@ -379,19 +395,21 @@ streams routed to any sink (e.g. a browser, a music player).
 
 ### Lifecycle
 
+Inherited from [Observable](classes.md#observable).
+
 ```lua
 local audio = require("continuity.audio")
 
-audio.inputs:on_added(function(handle)
-    print("input added:", handle.id, handle.app_name)
+audio.inputs.additions:subscribe(function(event)
+    print("input added:", event.id, event.value.app_name)
 end)
 
-audio.inputs:on_updated(function(handle)
-    print("input updated:", handle.id, handle.state.level)
+audio.inputs.updates:subscribe(function(event)
+    print("input updated:", event.id, event.value.state.level)
 end)
 
-audio.inputs:on_removed(function(id)
-    print("input removed:", id)
+audio.inputs.removals:subscribe(function(event)
+    print("input removed:", event.id)
 end)
 
 -- Snapshot of all currently active inputs.
@@ -401,7 +419,7 @@ for _, handle in ipairs(inputs) do
 end
 ```
 
-All three registration functions return an unsubscribe function. See
+All three `subscribe` calls return an unsubscribe function. See
 [Sink Input Handle](#sink-input-handle) for fields.
 
 ### Per-Handle Subscriptions and Control
@@ -410,20 +428,21 @@ Individual input handles expose the same subscription and control API as the
 module-level handles except with `move_to` instead of `set_default`:
 
 ```lua
-audio.inputs:on_added(function(handle)
+audio.inputs.additions:subscribe(function(event)
+	local id, handle = event.id, event.value
     -- Subscribe to state changes for this input.
     handle:subscribe(function(state)
         print("level:", state.level, "muted:", state.muted)
     end)
 
     -- Fires on every control call, regardless of change.
-    handle:on_control(function(state)
+    handle.actions:subscribe(function(state)
         show_input_popup(state)
     end)
 
     -- Fires when this input is removed.
-    handle:on_removed(function(id)
-        print("removed:", id)
+    handle.removal:subscribe(function(removed_id)
+        print("removed:", removed_id)
     end)
 
     -- Control methods.

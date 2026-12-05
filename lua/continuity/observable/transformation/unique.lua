@@ -51,11 +51,14 @@ function Unique.new(observable, unique_by, strategy)
 						and #group > 1
 						and (strategy == Observable.UniqueStrategy.Last or strategy == Observable.UniqueStrategy.Recent)
 					then
-						self._on_updated_cbs:fire(group[#group - 1])
+						---@diagnostic disable-next-line: undefined-field
+						self.updates:emit({ id = group[#group - 1].id, value = group[#group - 1] })
 					elseif i == 1 and #group > 1 and strategy == Observable.UniqueStrategy.First then
-						self._on_updated_cbs:fire(group[2])
+						---@diagnostic disable-next-line: undefined-field
+						self.updates:emit({ id = group[2].id, value = group[2] })
 					elseif #group == 1 then
-						self._on_removed_cbs:fire(key)
+						---@diagnostic disable-next-line: undefined-field
+						self.removals:emit({ id = key, value = nil })
 					end
 					table.remove(group, i)
 					break
@@ -74,19 +77,21 @@ function Unique.new(observable, unique_by, strategy)
 			#group > 1
 			and (strategy == Observable.UniqueStrategy.Last or strategy == Observable.UniqueStrategy.Recent)
 		then
-			self._on_updated_cbs:fire(group[#group])
+			---@diagnostic disable-next-line: undefined-field
+			self.updates:emit({ id = key, value = group[#group] })
 		elseif #group == 1 then
-			self._on_added_cbs:fire(observed)
+			---@diagnostic disable-next-line: undefined-field
+			self.additions:emit({ id = key, value = observed })
 		end
 	end
 
-	local function on_added(observed)
+	local function on_addition(observed)
 		local key = unique_by(observed)
 		key_for[observed.id] = key
 		add_to_group(observed, key)
 	end
 
-	local function on_updated(observed)
+	local function on_update(observed)
 		local new_key = unique_by(observed)
 		local old_key = key_for[observed.id]
 		if new_key ~= old_key then
@@ -103,27 +108,30 @@ function Unique.new(observable, unique_by, strategy)
 						end
 					end
 					group[#group + 1] = observed
-					self._on_updated_cbs:fire(observed)
+					---@diagnostic disable-next-line: undefined-field
+					self.updates:emit({ id = new_key, value = observed })
 				end
 			elseif strategy == Observable.UniqueStrategy.Last and observed.id == group[#group].id then
-				self._on_updated_cbs:fire(observed)
+				---@diagnostic disable-next-line: undefined-field
+				self.updates:emit({ id = new_key, value = observed })
 			else
 				if strategy == Observable.UniqueStrategy.First and observed.id == group[1].id then
-					self._on_updated_cbs:fire(observed)
+					---@diagnostic disable-next-line: undefined-field
+					self.updates:emit({ id = new_key, value = observed })
 				end
 			end
 		end
 	end
 
-	local function on_removed(id)
+	local function on_removal(id)
 		local key = key_for[id]
 		remove_from_group(id, key)
 	end
 
 	return Transformation.new(observable, self, {
-		on_added = on_added,
-		on_updated = on_updated,
-		on_removed = on_removed,
+		on_addition = on_addition,
+		on_update = on_update,
+		on_removal = on_removal,
 	})
 end
 
