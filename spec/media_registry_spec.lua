@@ -13,7 +13,8 @@ describe("registry", function()
 	describe("add", function()
 		it("fires additions with correct source", function()
 			local called_with
-			reg.additions:subscribe(function(_, source)
+			reg.additions:subscribe(function(event)
+				local source = event.value
 				called_with = source
 			end)
 			registrar.add("mpd:127.0.0.1:6600", "mpd", { title = "Test Track" })
@@ -57,7 +58,8 @@ describe("registry", function()
 
 		it("merges partial state and fires updates", function()
 			local called_with
-			reg.updates:subscribe(function(_, source)
+			reg.updates:subscribe(function(event)
+				local source = event.value
 				called_with = source
 			end)
 			registrar.update("mpd:127.0.0.1:6600", { status = "playing" })
@@ -173,7 +175,8 @@ describe("registry", function()
 
 		it("fires removals with the source_id", function()
 			local removed_id
-			reg.removals:subscribe(function(id)
+			reg.removals:subscribe(function(event)
+				local id = event.id
 				removed_id = id
 			end)
 			registrar.remove("mpd:127.0.0.1:6600")
@@ -188,10 +191,12 @@ describe("registry", function()
 		it("source_id from remove matches id from add", function()
 			local added_id, removed_id
 			local reg2, reg2_registrar = registry.new()
-			reg2.additions:subscribe(function(_, s)
+			reg2.additions:subscribe(function(event)
+				local s = event.value
 				added_id = s.id
 			end)
-			reg2.removals:subscribe(function(id)
+			reg2.removals:subscribe(function(event)
+				local id = event.id
 				removed_id = id
 			end)
 			reg2_registrar.add("mpris:spotify", "spotify", {})
@@ -217,7 +222,8 @@ describe("registry", function()
 	describe("registrar", function()
 		it("exposes add/update/remove that route through registry callbacks", function()
 			local added
-			reg.additions:subscribe(function(_, s)
+			reg.additions:subscribe(function(event)
+				local s = event.value
 				added = s
 			end)
 			registrar.add("mpris:vlc", "vlc", { title = "Track" })
@@ -498,7 +504,8 @@ describe("registry", function()
 		it("non-position fields still fire updates when position also present", function()
 			registrar.add("src:1", "source", { title = "Old" })
 			local updated
-			reg.updates:subscribe(function(_, s)
+			reg.updates:subscribe(function(event)
+				local s = event.value
 				updated = s
 			end)
 			registrar.update("src:1", { title = "New", position = 5.0 })
@@ -1118,7 +1125,8 @@ describe("registry", function()
 		it("position-only update when timer pending: does not reset the timer", function()
 			reg.updates:subscribe(function() end, { debounce = 0.2 })
 			local received
-			reg.updates:subscribe(function(_, s)
+			reg.updates:subscribe(function(event)
+				local s = event.value
 				received = s
 			end, { debounce = 0.2 })
 			registrar.update("src:1", { title = "X" }) -- non-position: creates timer

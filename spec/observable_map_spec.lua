@@ -18,7 +18,8 @@ describe("Observable", function()
 					return make_item(item.id .. "_out", item.state)
 				end)
 				local fired
-				mapped.additions:subscribe(function(_, item)
+				mapped.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -33,7 +34,8 @@ describe("Observable", function()
 					return { id = item.id .. "_out", state = item.state }
 				end)
 				local fired
-				mapped.additions:subscribe(function(_, item)
+				mapped.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -68,7 +70,8 @@ describe("Observable", function()
 				add(make_item("a", 1))
 
 				local fired
-				mapped.updates:subscribe(function(_, item)
+				mapped.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -86,10 +89,12 @@ describe("Observable", function()
 				add(item_a)
 
 				local removed_id, added_id
-				mapped.removals:subscribe(function(id)
+				mapped.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
-				mapped.additions:subscribe(function(_, item)
+				mapped.additions:subscribe(function(event)
+					local item = event.value
 					added_id = item.id
 				end)
 
@@ -124,7 +129,8 @@ describe("Observable", function()
 				add(make_item("a", 1))
 
 				local removed_id
-				mapped.removals:subscribe(function(id)
+				mapped.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
 
@@ -140,7 +146,8 @@ describe("Observable", function()
 				add(make_item("a", 1))
 
 				local removed_id
-				mapped.removals:subscribe(function(id)
+				mapped.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
 

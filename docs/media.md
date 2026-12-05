@@ -99,7 +99,8 @@ local naughty = require("naughty")
 
 media.setup { notifications = false }
 
-media.sources.updates:subscribe(function(id, source)
+media.sources.updates:subscribe(function(event)
+    local source = event.value
     if source.state.status ~= "playing" or not source.state.title then
         return
     end
@@ -115,11 +116,12 @@ end)
 -- if data is streamed in or multiple backends are backing the source.
 -- The subscriber will be notified once a source has stopped receiving updates
 -- (excluding playback position) for the debounce period.
-media.sources.updates:subscribe(function(id, source) ... end, { debounce = 0.1 })
+media.sources.updates:subscribe(function(event) ... end, { debounce = 0.1 })
 
 -- Media sources are also directly subscribeable, which is often a more directly
 -- useful pattern for widgets, as they tend to be for a single source.
-media.sources.additions:subscribe(function(id, source)
+media.sources.additions:subscribe(function(event)
+    local source = event.value
     -- Note that the source subscription receives the state, not the whole source.
     local unsub = source:subscribe(function(state) ... end, { debounce = 0.1 })
     local stop_pos = source.position:subscribe(function(pos) ... end)
@@ -183,7 +185,8 @@ awful.keyboard.append_global_keybindings {
 }
 
 -- Per-source control via the playback capability.
-media.sources.additions:subscribe(function(id, source)
+media.sources.additions:subscribe(function(event)
+    local source = event.value
     if not source.playback then return end
     -- source.playback exposes: play, pause, play_pause, stop, next, previous,
     -- seek(offset_seconds), set_position(pos_seconds)

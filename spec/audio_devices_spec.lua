@@ -48,7 +48,8 @@ describe("audio.devices registry", function()
 	describe("handles.add", function()
 		it("fires additions with the handle", function()
 			local received
-			inst.additions:subscribe(function(_, h)
+			inst.additions:subscribe(function(event)
+				local h = event.value
 				received = h
 			end)
 			handles.add(
@@ -201,7 +202,8 @@ describe("audio.devices registry", function()
 
 		it("fires removals with the id", function()
 			local removed_id
-			inst.removals:subscribe(function(id)
+			inst.removals:subscribe(function(event)
+				local id = event.id
 				removed_id = id
 			end)
 			handles.remove("alsa_output.pci")
@@ -268,7 +270,8 @@ describe("audio.devices registry", function()
 
 		it("fires updates with the handle when state changes", function()
 			local updated
-			inst.updates:subscribe(function(_, h)
+			inst.updates:subscribe(function(event)
+				local h = event.value
 				updated = h
 			end)
 			handles.update("alsa_output.pci", { level = 60, muted = false, is_default = true })
@@ -505,7 +508,8 @@ describe("audio.devices registry", function()
 
 		it("updates fires on inst when state changes after control", function()
 			local updated
-			inst.updates:subscribe(function(_, h)
+			inst.updates:subscribe(function(event)
+				local h = event.value
 				updated = h
 			end)
 			handle():adjust_perc(10)
@@ -552,7 +556,8 @@ describe("audio.devices registry", function()
 
 		it("fires updates when changed, not when unchanged", function()
 			local updated = {}
-			inst.updates:subscribe(function(_, h)
+			inst.updates:subscribe(function(event)
+				local h = event.value
 				updated[#updated + 1] = h
 			end)
 			handles.add("57", { level = 40, muted = false, is_default = false })
@@ -604,7 +609,8 @@ describe("audio.devices registry", function()
 	describe("ports_changed detection", function()
 		it("no change when both old and new ports are nil", function()
 			local sub_count = 0
-			inst.additions:subscribe(function(_, h)
+			inst.additions:subscribe(function(event)
+				local h = event.value
 				h:subscribe(function()
 					sub_count = sub_count + 1
 				end)
@@ -617,7 +623,8 @@ describe("audio.devices registry", function()
 
 		it("fires subscriber when ports count changes", function()
 			local sub_count = 0
-			inst.additions:subscribe(function(_, h)
+			inst.additions:subscribe(function(event)
+				local h = event.value
 				h:subscribe(function()
 					sub_count = sub_count + 1
 				end)
@@ -637,7 +644,8 @@ describe("audio.devices registry", function()
 
 		it("fires subscriber when port availability changes", function()
 			local sub_count = 0
-			inst.additions:subscribe(function(_, h)
+			inst.additions:subscribe(function(event)
+				local h = event.value
 				h:subscribe(function()
 					sub_count = sub_count + 1
 				end)
@@ -650,7 +658,8 @@ describe("audio.devices registry", function()
 
 		it("no change when ports are identical", function()
 			local sub_count = 0
-			inst.additions:subscribe(function(_, h)
+			inst.additions:subscribe(function(event)
+				local h = event.value
 				h:subscribe(function()
 					sub_count = sub_count + 1
 				end)

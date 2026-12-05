@@ -278,7 +278,8 @@ describe("backlight module", function()
 		it("fires with handle when backend adds device", function()
 			backlight.setup({ backend = mock_backend })
 			local got = nil
-			backlight.devices.additions:subscribe(function(_, h)
+			backlight.devices.additions:subscribe(function(event)
+				local h = event.value
 				got = h
 			end)
 			add_device("intel_backlight", "display", 50)
@@ -350,7 +351,8 @@ describe("backlight module", function()
 			backlight.setup({ backend = mock_backend })
 			add_device("intel_backlight", "display", 50)
 			local removed = nil
-			backlight.devices.removals:subscribe(function(id)
+			backlight.devices.removals:subscribe(function(event)
+				local id = event.id
 				removed = id
 			end)
 			remove_device("intel_backlight")
@@ -380,7 +382,8 @@ describe("backlight module", function()
 			backlight.setup({ backend = mock_backend })
 			add_device("kbd_backlight", "keyboard", 66)
 			local removed = nil
-			backlight.devices.removals:subscribe(function(id)
+			backlight.devices.removals:subscribe(function(event)
+				local id = event.id
 				removed = id
 			end)
 			remove_device("kbd_backlight")
@@ -393,7 +396,8 @@ describe("backlight module", function()
 			backlight.setup({ backend = mock_backend })
 			add_device("intel_backlight", "display", 75)
 			local updated = nil
-			backlight.devices.updates:subscribe(function(_, h)
+			backlight.devices.updates:subscribe(function(event)
+				local h = event.value
 				updated = h
 			end)
 			change("intel_backlight", 50)

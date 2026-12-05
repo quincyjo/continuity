@@ -173,7 +173,8 @@ describe("Scope", function()
 			local scope = Scope()
 			local obs = make_observable()
 			local fired
-			scope(obs.additions:subscribe(function(_, item)
+			scope(obs.additions:subscribe(function(event)
+				local item = event.value
 				fired = item
 			end))
 			local item_a = make_item("a", 1)
@@ -187,7 +188,8 @@ describe("Scope", function()
 			local item_a = make_item("a", 1)
 			obs:add(item_a)
 			local fired
-			scope(obs.updates:subscribe(function(_, item)
+			scope(obs.updates:subscribe(function(event)
+				local item = event.value
 				fired = item
 			end))
 			obs:update("a", 2)
@@ -200,7 +202,8 @@ describe("Scope", function()
 			local item_a = make_item("a", 1)
 			obs:add(item_a)
 			local received
-			scope(obs.removals:subscribe(function(id)
+			scope(obs.removals:subscribe(function(event)
+				local id = event.id
 				received = id
 			end))
 			obs:remove("a")

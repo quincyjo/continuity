@@ -1,12 +1,12 @@
 ---@generic T: Subscribable, Removable
 ---@class Observable<T>
----@field additions       KeyedEmitter<string, T> Fires `(id, item)` when an item is added, at most once per `id` lifespan.
----If `id` is removed and then added again, a separate event will be observed. If the item is removed before a
----subscriber's debounce has elapsed, no event will be observed for that item.
----@field updates         KeyedEmitter<string, T> Fires `(id, item)` on every update.
----@field removals        KeyedEmitter<string, nil> Fires `(id, nil)` when an item is removed, at most once per `id` lifespan.
----If `id` is added and then removed again, a separate event will be observed. If the item is added and removed again
----before a subscriber's debounce has elapsed, no event will be observed for that item.
+---@field additions       KeyedEmitter<string, T> Fires a KeyedEvent (`.id`, `.value` the item) when an item is added,
+---at most once per `id` lifespan. If `id` is removed and then added again, a separate event will be observed. If the
+---item is removed before a subscriber's debounce has elapsed, no event will be observed for that item.
+---@field updates         KeyedEmitter<string, T> Fires a KeyedEvent (`.id`, `.value` the item) on every update.
+---@field removals        KeyedEmitter<string, nil> Fires a KeyedEvent (`.id`, `.value` nil) when an item is removed,
+---at most once per `id` lifespan. If `id` is added and then removed again, a separate event will be observed. If the
+---item is added and removed again before a subscriber's debounce has elapsed, no event will be observed for that item.
 ---@field on_added        fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.additions:subscribe`.
 ---@field on_updated      fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.updates:subscribe`.
 ---@field on_removed      fun(self: Observable<T>, cb: fun(id: string)): fun() Deprecated; use `self.removals:subscribe`.
@@ -46,38 +46,38 @@ Observable.UniqueStrategy = {
 Observable.MT = {
 	__index = {
 		on_added = function(self, cb, opts)
-			return self.additions:subscribe(function(_, item)
-				cb(item)
+			return self.additions:subscribe(function(event)
+				cb(event.value)
 			end, opts)
 		end,
 
 		on_updated = function(self, cb, opts)
-			return self.updates:subscribe(function(_, item)
-				cb(item)
+			return self.updates:subscribe(function(event)
+				cb(event.value)
 			end, opts)
 		end,
 
 		on_removed = function(self, cb)
-			return self.removals:subscribe(function(id)
-				cb(id)
+			return self.removals:subscribe(function(event)
+				cb(event.id)
 			end)
 		end,
 
 		weak_on_added = function(self, cb, opts)
-			return self.additions:weak_subscribe(function(_, item)
-				cb(item)
+			return self.additions:weak_subscribe(function(event)
+				cb(event.value)
 			end, opts)
 		end,
 
 		weak_on_updated = function(self, cb, opts)
-			return self.updates:weak_subscribe(function(_, item)
-				cb(item)
+			return self.updates:weak_subscribe(function(event)
+				cb(event.value)
 			end, opts)
 		end,
 
 		weak_on_removed = function(self, cb)
-			return self.removals:weak_subscribe(function(id)
-				cb(id)
+			return self.removals:weak_subscribe(function(event)
+				cb(event.id)
 			end)
 		end,
 
@@ -86,7 +86,7 @@ Observable.MT = {
 				return false
 			end
 			self.items[item.id] = item
-			self.additions:emit(item.id, item)
+			self.additions:emit({ id = item.id, value = item })
 			return true
 		end,
 
@@ -96,10 +96,10 @@ Observable.MT = {
 				return false
 			end
 			item:emit(state)
-			self.updates:emit(id, item)
+			self.updates:emit({ id = id, value = item })
 			-- Re-arms a pending "added" notification with the item's current state; a no-op once
 			-- that notification already fired (additions is single_shot).
-			self.additions:emit(id, item)
+			self.additions:emit({ id = id, value = item })
 			return true
 		end,
 
@@ -116,7 +116,7 @@ Observable.MT = {
 			self.removals:clear(id)
 			class.of(item).teardown(item)
 			self.items[id] = nil
-			self.removals:emit(id)
+			self.removals:emit({ id = id, value = nil })
 			return item
 		end,
 

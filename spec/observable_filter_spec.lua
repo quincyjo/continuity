@@ -19,7 +19,8 @@ describe("Observable", function()
 					return item.state == "sink"
 				end)
 				local fired
-				filtered.additions:subscribe(function(_, item)
+				filtered.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -52,7 +53,8 @@ describe("Observable", function()
 				add(make_item("a", "sink"))
 
 				local fired
-				filtered.updates:subscribe(function(_, item)
+				filtered.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -86,7 +88,8 @@ describe("Observable", function()
 				add(make_item("a", "sink"))
 
 				local removed_id
-				filtered.removals:subscribe(function(id)
+				filtered.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
 
@@ -102,7 +105,8 @@ describe("Observable", function()
 				add(make_item("a", "source"))
 
 				local added_id
-				filtered.additions:subscribe(function(_, item)
+				filtered.additions:subscribe(function(event)
+					local item = event.value
 					added_id = item.id
 				end)
 
@@ -120,7 +124,8 @@ describe("Observable", function()
 				add(make_item("a", "sink"))
 
 				local removed_id
-				filtered.removals:subscribe(function(id)
+				filtered.removals:subscribe(function(event)
+					local id = event.id
 					removed_id = id
 				end)
 

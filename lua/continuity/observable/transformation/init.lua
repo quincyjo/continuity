@@ -14,13 +14,15 @@ function ObservableTransformation.new(origin, transformation, binding)
 
 	local scope = Scope()
 
-	scope(origin.additions:weak_subscribe(function(_, item)
-		binding.on_addition(item)
+	scope(origin.additions:weak_subscribe(function(event)
+		binding.on_addition(event.value)
 	end))
-	scope(origin.updates:weak_subscribe(function(_, item)
-		binding.on_update(item)
+	scope(origin.updates:weak_subscribe(function(event)
+		binding.on_update(event.value)
 	end))
-	scope(origin.removals:weak_subscribe(binding.on_removal))
+	scope(origin.removals:weak_subscribe(function(event)
+		binding.on_removal(event.id)
+	end))
 
 	transformation._scope = scope
 

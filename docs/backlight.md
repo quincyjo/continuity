@@ -142,12 +142,14 @@ d:adjust(-2)        -- decrease by 2 raw steps
 table pattern.
 
 ```lua
-local unsub = backlight.devices.additions:subscribe(function(id, handle)
+local unsub = backlight.devices.additions:subscribe(function(event)
+	local id, handle = event.id, event.value
     print("device added:", handle.id, handle.kind)
 end)
 unsub()
 
-backlight.devices.removals:subscribe(function(id)
+backlight.devices.removals:subscribe(function(event)
+	local id = event.id
     print("device removed:", id)
 end)
 

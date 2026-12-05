@@ -21,7 +21,8 @@ describe("Observable", function()
 					}
 				end)
 				local fired = {}
-				flat.additions:subscribe(function(_, item)
+				flat.additions:subscribe(function(event)
+					local item = event.value
 					fired[#fired + 1] = item.id
 				end)
 
@@ -35,7 +36,8 @@ describe("Observable", function()
 					return { { id = item.id .. "_1", state = item.state } }
 				end)
 				local fired
-				flat.additions:subscribe(function(_, item)
+				flat.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -75,7 +77,8 @@ describe("Observable", function()
 				add(item_a)
 
 				local updated_ids = {}
-				flat.updates:subscribe(function(_, item)
+				flat.updates:subscribe(function(event)
+					local item = event.value
 					updated_ids[#updated_ids + 1] = item.id
 				end)
 
@@ -102,7 +105,8 @@ describe("Observable", function()
 				add(item_a)
 
 				local removed_ids = {}
-				flat.removals:subscribe(function(id)
+				flat.removals:subscribe(function(event)
+					local id = event.id
 					removed_ids[#removed_ids + 1] = id
 				end)
 
@@ -124,7 +128,8 @@ describe("Observable", function()
 				add(item_a)
 
 				local added_ids = {}
-				flat.additions:subscribe(function(_, item)
+				flat.additions:subscribe(function(event)
+					local item = event.value
 					added_ids[#added_ids + 1] = item.id
 				end)
 
@@ -171,7 +176,8 @@ describe("Observable", function()
 				add(make_item("a", 1))
 
 				local removed_ids = {}
-				flat.removals:subscribe(function(id)
+				flat.removals:subscribe(function(event)
+					local id = event.id
 					removed_ids[#removed_ids + 1] = id
 				end)
 
@@ -188,7 +194,8 @@ describe("Observable", function()
 				add(make_item("b", 2))
 
 				local removed_ids = {}
-				flat.removals:subscribe(function(id)
+				flat.removals:subscribe(function(event)
+					local id = event.id
 					removed_ids[#removed_ids + 1] = id
 				end)
 

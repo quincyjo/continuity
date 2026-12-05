@@ -6,17 +6,22 @@ stop receiving updates. Weak subscriptions are also available.
 
 ## Emitter
 
+```lua
+---@class SubscriptionOpts
+---@field debounce? number
+```
+
 Emitter is the base primitive behind every subscription API in this library. It
 describes a generic pub/sub pattern as a class that emits events that can be
 subscribed to. Most other classes extend this by either adjusting its behaviour
 (`Subscribable` adding state) or use it to expose multiple different event
 streams (`Observable.updates`, `Controllable.actions`, etc).
 
-| Method                      | Description                                                                  |
-| --------------------------- | ---------------------------------------------------------------------------- |
-| `subscribe(cb, opts?)`      | Register a callback; returns an unsub function.                              |
-| `weak_subscribe(cb, opts?)` | Same as `subscribe`, but the callback is held weakly and may be collected.   |
-| `map(fn)`                   | Return a new `Emitter` that emits `fn` applied to each value this one emits. |
+| Method                                                       | Description                                                                  |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `subscribe(cb: fun(event: T), opts?: SubscriptionOpts)`      | Register a callback; returns an unsub function.                              |
+| `weak_subscribe(cb: fun(event: T), opts?: SubscriptionOpts)` | Same as `subscribe`, but the callback is held weakly and may be collected.   |
+| `map[S](fn: fun(event: T): S)`                               | Return a new `Emitter` that emits `fn` applied to each value this one emits. |
 
 ```lua
 local audio = require("continuity.audio")
@@ -48,19 +53,25 @@ end)
 ## KeyedEmitter
 
 ```lua
----@class KeyedEmitter<K, V> : Emitter<V>
+---@class KeyedEvent<K, V>
+---@field id    K
+---@field value V
+
+---@class KeyedEmitter<K, V> : Emitter<KeyedEvent<K, V>>
 ```
 
 KeyedEmitter is an `Emitter` which represents many individually identifiable
 event streams. Each key gets its own independent debounce window and lifecycle,
-but subscribers register once and receive events for every key. `Observable`'s
+but subscribers register once and receive events for every key. Events are a
+tuple of the event's id and its value. `Observable`'s
 `additions`/`updates`/`removals` (below) are each a `KeyedEmitter`, keyed by
 item `id`.
 
-| Method                      | Description                                                                            |
-| --------------------------- | -------------------------------------------------------------------------------------- |
-| `subscribe(cb, opts?)`      | Register a callback fired with `(id, event)` for every key. Returns an unsub function. |
-| `weak_subscribe(cb, opts?)` | Same as `subscribe`, but the callback is held weakly and may be collected.             |
+```lua
+some_keyed_emitter:subscribe(function(event)
+    print(event.id, event.value)
+end)
+```
 
 `opts.debounce` (seconds) coalesces rapid events per key: timers for different
 keys are independent.
@@ -74,9 +85,9 @@ keys are independent.
 Subscribable is the base class for stateful, observable values. It tracks the
 current state and notifies registered callbacks whenever the state changes.
 
-| Method  | Description                                                                                                                |
-| ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `state` | The current state value. Always non-nil on a plain `Subscribable`; only `Monitor` and `ReadyAware` may have a `nil` state. |
+| Method     | Description                                                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `state: T` | The current state value. Always non-nil on a plain `Subscribable`; only `Monitor` and `ReadyAware` may have a `nil` state. |
 
 `opts.debounce` (seconds) coalesces rapid state changes: the callback fires once
 after the handle stops changing for the given duration.
@@ -109,13 +120,10 @@ periodic data which is updated on a regular interval. Its behaviour differs from
 defined type), and `subscribe` emits once immediately with the current state if
 it is already available, so callers never miss an initial value.
 
-| Method                      | Description                                                                 |
-| --------------------------- | --------------------------------------------------------------------------- |
-| `subscribe(cb, opts?)`      | Register a callback; replays current state immediately if available.        |
-| `weak_subscribe(cb, opts?)` | Same as `subscribe` with a weak reference to the callback.                  |
-| `state`                     | The most recent state pushed by the backend. `nil` before the first update. |
-| `setup(opts?)`              | Start the backend. Call once in `rc.lua`.                                   |
-| `stop()`                    | Stop the backend and reset state.                                           |
+| Method            | Description                               |
+| ----------------- | ----------------------------------------- |
+| `setup(opts?: O)` | Start the backend. Call once in `rc.lua`. |
+| `stop()`          | Stop the backend and reset state.         |
 
 ```lua
 local bat = require("continuity.sysinfo.bat")
@@ -203,13 +211,13 @@ An Observable represents a mutable collection of individually subscribable
 items. It emits events when items are added or removed from the collection as
 well as when they are updated.
 
-| Method      | Description                                                       |
-| ----------- | ----------------------------------------------------------------- |
-| `additions` | A `KeyedEmitter` that emits `(id, item)` when an item is added.   |
-| `updates`   | A `KeyedEmitter` that emits `(id, item)` when an item is updated. |
-| `removals`  | A `KeyedEmitter` that emits `(id, nil)` when an item is removed.  |
-| `all()`     | Return a snapshot array of all current items.                     |
-| `get(id)`   | Return the item with the given `id`, or `nil`.                    |
+| Method      | Description                                                                             |
+| ----------- | --------------------------------------------------------------------------------------- |
+| `additions` | A `KeyedEmitter` that emits a `KeyedEvent` (`.value` the item) when an item is added.   |
+| `updates`   | A `KeyedEmitter` that emits a `KeyedEvent` (`.value` the item) when an item is updated. |
+| `removals`  | A `KeyedEmitter` that emits a `KeyedEvent` (`.value` nil) when an item is removed.      |
+| `all()`     | Return a snapshot array of all current items.                                           |
+| `get(id)`   | Return the item with the given `id`, or `nil`.                                          |
 
 `additions:subscribe`/`updates:subscribe` accept `opts.debounce` (seconds), the
 same option `KeyedEmitter` describes above. Debounce is per-item: timers for
@@ -225,12 +233,12 @@ for _, input in ipairs(audio.inputs:all()) do
     print("Input:", input.state.name)
 end
 
-audio.inputs.additions:subscribe(function(id, input)
-    print("Added:", input.state.name)
+audio.inputs.additions:subscribe(function(event)
+    print("Added:", event.value.state.name)
 end)
 
-audio.inputs.removals:subscribe(function(id)
-    print("Removed:", id)
+audio.inputs.removals:subscribe(function(event)
+    print("Removed:", event.id)
 end)
 ```
 
@@ -277,7 +285,8 @@ local playing = media.sources:filter(function(source)
     return source.state.status == "playing"
 end)
 
-playing.additions:subscribe(function(id, source)
+playing.additions:subscribe(function(event)
+	local id, source = event.id, event.value
     print("Now playing:", source.state.title)
 end)
 ```
@@ -291,10 +300,11 @@ item is dropped from an `Observable`, without needing to filter
 
 | Method    | Description                                                                  |
 | --------- | ---------------------------------------------------------------------------- |
-| `removal` | An `Emitter` firing the item's `id` exactly once, when this item is removed. |
+| `removal` | An `Emitter` firing the item's `id` at most once, when this item is removed. |
 
 ```lua
-audio.inputs.additions:subscribe(function(id, input)
+audio.inputs.additions:subscribe(function(event)
+	local id, input = event.id, event.value
     print("Input added")
     -- Fires once when this specific input disappears.
     input.removal:subscribe(function()
@@ -372,7 +382,8 @@ scope(audio.Volume:subscribe(function(state)
     print("Volume:", state.level)
 end))
 
-scope(audio.inputs.additions:subscribe(function(id, input)
+scope(audio.inputs.additions:subscribe(function(event)
+	local id, input = event.id, event.value
     print("Input added:", input.state.name)
 end))
 

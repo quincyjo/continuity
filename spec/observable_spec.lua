@@ -48,7 +48,8 @@ describe("Observable", function()
 			it("fires additions with the item", function()
 				local item = make_item("a")
 				local fired
-				obs.additions:subscribe(function(_, h)
+				obs.additions:subscribe(function(event)
+					local h = event.value
 					fired = h
 				end)
 				obs:add(item)
@@ -83,7 +84,8 @@ describe("Observable", function()
 				local item = make_item("a")
 				obs:add(item)
 				local fired
-				obs.updates:subscribe(function(_, h)
+				obs.updates:subscribe(function(event)
+					local h = event.value
 					fired = h
 				end)
 				obs:update("a", { level = 50 })
@@ -120,7 +122,8 @@ describe("Observable", function()
 				local item = make_item("a")
 				obs:add(item)
 				local received
-				obs.removals:subscribe(function(id)
+				obs.removals:subscribe(function(event)
+					local id = event.id
 					received = id
 				end)
 				obs:remove("a")
@@ -174,8 +177,8 @@ describe("Observable", function()
 			it("additions:weak_subscribe fires on add while callback is held", function()
 				local item = make_item("a")
 				local fired
-				local cb = function(_, h)
-					fired = h
+				local cb = function(event)
+					fired = event.value
 				end
 				obs.additions:weak_subscribe(cb)
 				obs:add(item)
@@ -186,8 +189,8 @@ describe("Observable", function()
 				local item = make_item("a")
 				obs:add(item)
 				local fired
-				local cb = function(_, h)
-					fired = h
+				local cb = function(event)
+					fired = event.value
 				end
 				obs.updates:weak_subscribe(cb)
 				obs:update("a", {})
@@ -197,8 +200,8 @@ describe("Observable", function()
 			it("removals:weak_subscribe fires on remove while callback is held", function()
 				obs:add(make_item("a"))
 				local received
-				local cb = function(id)
-					received = id
+				local cb = function(event)
+					received = event.id
 				end
 				obs.removals:weak_subscribe(cb)
 				obs:remove("a")
@@ -242,7 +245,8 @@ describe("Observable", function()
 				it("coalesces rapid updates to the same item", function()
 					local received = {}
 					obs:add(make_item("a"))
-					obs.updates:subscribe(function(_, h)
+					obs.updates:subscribe(function(event)
+						local h = event.value
 						received[h.id] = h.state
 					end, { debounce = 0.05 })
 					obs:update("a", { v = 1 })
@@ -257,7 +261,8 @@ describe("Observable", function()
 					local received = {}
 					obs:add(make_item("a"))
 					obs:add(make_item("b"))
-					obs.updates:subscribe(function(_, h)
+					obs.updates:subscribe(function(event)
+						local h = event.value
 						received[h.id] = (received[h.id] or 0) + 1
 					end, { debounce = 0.05 })
 					obs:update("a", { v = 1 })
@@ -288,7 +293,8 @@ describe("Observable", function()
 				it("fires once after settle", function()
 					local count = 0
 					local received = {}
-					obs.additions:subscribe(function(_, item)
+					obs.additions:subscribe(function(event)
+						local item = event.value
 						count = count + 1
 						received[item.id] = item
 					end, { debounce = 0.05 })
@@ -302,7 +308,8 @@ describe("Observable", function()
 
 				it("debounces items independently", function()
 					local received = {}
-					obs.additions:subscribe(function(_, h)
+					obs.additions:subscribe(function(event)
+						local h = event.value
 						received[h.id] = (received[h.id] or 0) + 1
 					end, { debounce = 0.05 })
 					obs:add(make_item("a"))
@@ -343,7 +350,8 @@ describe("Observable", function()
 
 				it("removing then re-adding the same id fires a fresh notification", function()
 					local received = {}
-					obs.additions:subscribe(function(_, item)
+					obs.additions:subscribe(function(event)
+						local item = event.value
 						received[#received + 1] = item.id
 					end, { debounce = 0.05 })
 					obs:add(make_item("a"))
@@ -412,7 +420,8 @@ describe("Observable", function()
 			obs:on_added(function(h)
 				via_shim = h
 			end)
-			obs.additions:subscribe(function(_, h)
+			obs.additions:subscribe(function(event)
+				local h = event.value
 				via_additions = h
 			end)
 			local item = make_item("a")
@@ -428,7 +437,8 @@ describe("Observable", function()
 			obs:on_updated(function(h)
 				via_shim = h
 			end)
-			obs.updates:subscribe(function(_, h)
+			obs.updates:subscribe(function(event)
+				local h = event.value
 				via_updates = h
 			end)
 			obs:update("a", { level = 1 })
@@ -442,7 +452,8 @@ describe("Observable", function()
 			obs:on_removed(function(id)
 				via_shim = id
 			end)
-			obs.removals:subscribe(function(id)
+			obs.removals:subscribe(function(event)
+				local id = event.id
 				via_removals = id
 			end)
 			obs:remove("a")
@@ -456,7 +467,8 @@ describe("Observable", function()
 				via_shim = h
 			end
 			obs:weak_on_added(cb)
-			obs.additions:subscribe(function(_, h)
+			obs.additions:subscribe(function(event)
+				local h = event.value
 				via_additions = h
 			end)
 			local item = make_item("a")
@@ -473,7 +485,8 @@ describe("Observable", function()
 				via_shim = h
 			end
 			obs:weak_on_updated(cb)
-			obs.updates:subscribe(function(_, h)
+			obs.updates:subscribe(function(event)
+				local h = event.value
 				via_updates = h
 			end)
 			obs:update("a", { level = 1 })
@@ -488,7 +501,8 @@ describe("Observable", function()
 				via_shim = id
 			end
 			obs:weak_on_removed(cb)
-			obs.removals:subscribe(function(id)
+			obs.removals:subscribe(function(event)
+				local id = event.id
 				via_removals = id
 			end)
 			obs:remove("a")

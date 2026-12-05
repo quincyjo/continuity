@@ -4,34 +4,33 @@ local KeyedEmitter = require("continuity.class.keyed_emitter")
 
 describe("KeyedEmitter", function()
 	describe("emit", function()
-		it("delivers (id, thing) to a subscriber", function()
+		it("delivers a KeyedEvent to a subscriber", function()
 			local inst = KeyedEmitter({})
-			local id, thing
-			inst:subscribe(function(i, t)
-				id, thing = i, t
+			local received
+			inst:subscribe(function(event)
+				received = event
 			end)
-			inst:emit("a", { level = 1 })
-			assert.equals("a", id)
-			assert.same({ level = 1 }, thing)
+			inst:emit({ id = "a", value = { level = 1 } })
+			assert.same({ id = "a", value = { level = 1 } }, received)
 		end)
 
 		it("delivers to multiple subscribers", function()
 			local inst = KeyedEmitter({})
 			local a, b
-			inst:subscribe(function(id, thing)
-				a = { id, thing }
+			inst:subscribe(function(event)
+				a = event
 			end)
-			inst:subscribe(function(id, thing)
-				b = { id, thing }
+			inst:subscribe(function(event)
+				b = event
 			end)
-			inst:emit("x", "payload")
-			assert.same({ "x", "payload" }, a)
-			assert.same({ "x", "payload" }, b)
+			inst:emit({ id = "x", value = "payload" })
+			assert.same({ id = "x", value = "payload" }, a)
+			assert.same({ id = "x", value = "payload" }, b)
 		end)
 
 		it("a subscriber registered after emit does not see the past event", function()
 			local inst = KeyedEmitter({})
-			inst:emit("a", "first")
+			inst:emit({ id = "a", value = "first" })
 			local called = false
 			inst:subscribe(function()
 				called = true
@@ -51,30 +50,30 @@ describe("KeyedEmitter", function()
 		it("two keys' debounce windows don't interfere", function()
 			local received = {}
 			local inst = KeyedEmitter({})
-			inst:subscribe(function(id, thing)
-				received[#received + 1] = { id, thing }
+			inst:subscribe(function(event)
+				received[#received + 1] = event
 			end, { debounce = 0.3 })
-			inst:emit("a", "a1")
-			inst:emit("b", "b1")
+			inst:emit({ id = "a", value = "a1" })
+			inst:emit({ id = "b", value = "b1" })
 			assert.equals(0, #received)
 			gears._created[1]:fire()
 			assert.equals(1, #received)
-			assert.same({ "a", "a1" }, received[1])
+			assert.same({ id = "a", value = "a1" }, received[1])
 			gears._created[2]:fire()
 			assert.equals(2, #received)
-			assert.same({ "b", "b1" }, received[2])
+			assert.same({ id = "b", value = "b1" }, received[2])
 		end)
 
 		it("a second emit for the same key before resolution refreshes the pending value", function()
 			local received
 			local inst = KeyedEmitter({})
-			inst:subscribe(function(id, thing)
-				received = { id, thing }
+			inst:subscribe(function(event)
+				received = event
 			end, { debounce = 0.3 })
-			inst:emit("a", "first")
-			inst:emit("a", "second")
+			inst:emit({ id = "a", value = "first" })
+			inst:emit({ id = "a", value = "second" })
 			gears._created[1]:fire()
-			assert.same({ "a", "second" }, received)
+			assert.same({ id = "a", value = "second" }, received)
 		end)
 	end)
 
@@ -92,8 +91,8 @@ describe("KeyedEmitter", function()
 			inst:subscribe(function()
 				count = count + 1
 			end)
-			inst:emit("a", "x")
-			inst:emit("a", "y")
+			inst:emit({ id = "a", value = "x" })
+			inst:emit({ id = "a", value = "y" })
 			assert.equals(1, count)
 		end)
 
@@ -103,8 +102,8 @@ describe("KeyedEmitter", function()
 			inst:subscribe(function()
 				count = count + 1
 			end)
-			inst:emit("a", "x")
-			inst:emit("a", "y")
+			inst:emit({ id = "a", value = "x" })
+			inst:emit({ id = "a", value = "y" })
 			assert.equals(2, count)
 		end)
 	end)
@@ -123,7 +122,7 @@ describe("KeyedEmitter", function()
 			inst:subscribe(function()
 				called = true
 			end, { debounce = 0.3 })
-			inst:emit("a", "x")
+			inst:emit({ id = "a", value = "x" })
 			inst:clear("a")
 			gears._created[1]:fire()
 			assert.is_false(called)
@@ -139,11 +138,11 @@ describe("KeyedEmitter", function()
 		it("does not affect a different key's pending delivery", function()
 			local received
 			local inst = KeyedEmitter({})
-			inst:subscribe(function(_, thing)
-				received = thing
+			inst:subscribe(function(event)
+				received = event.value
 			end, { debounce = 0.3 })
-			inst:emit("a", "a-value")
-			inst:emit("b", "b-value")
+			inst:emit({ id = "a", value = "a-value" })
+			inst:emit({ id = "b", value = "b-value" })
 			inst:clear("a")
 			gears._created[2]:fire()
 			assert.equals("b-value", received)
@@ -153,12 +152,12 @@ describe("KeyedEmitter", function()
 			local received = {}
 			---@type KeyedEmitterInternal<string, string>
 			local inst = KeyedEmitter({})
-			inst:subscribe(function(_, thing)
-				received[#received + 1] = thing
+			inst:subscribe(function(event)
+				received[#received + 1] = event.value
 			end, { debounce = 0.3 })
-			inst:emit("a", "x")
+			inst:emit({ id = "a", value = "x" })
 			inst:clear("a")
-			inst:emit("a", "y")
+			inst:emit({ id = "a", value = "y" })
 			gears._created[2]:fire()
 			assert.same({ "y" }, received)
 		end)
@@ -174,8 +173,38 @@ describe("KeyedEmitter", function()
 			inst:weak_subscribe(cb)
 			cb = nil -- luacheck: ignore
 			collectgarbage("collect")
-			inst:emit("a", "x")
+			inst:emit({ id = "a", value = "x" })
 			assert.is_false(fired)
+		end)
+	end)
+
+	describe("map", function()
+		it("transforms both the id and the value", function()
+			local inst = KeyedEmitter({})
+			local mapped = inst:map(function(event)
+				return { id = "prefix:" .. event.id, value = event.value * 2 }
+			end)
+			local received
+			mapped:subscribe(function(event)
+				received = event
+			end)
+			inst:emit({ id = "a", value = 5 })
+			assert.same({ id = "prefix:a", value = 10 }, received)
+		end)
+
+		it("preserves independent per-key single_shot delivery through the mapped instance", function()
+			local inst = KeyedEmitter({ single_shot = true })
+			local mapped = inst:map(function(event)
+				return event
+			end)
+			local received = {}
+			mapped:subscribe(function(event)
+				received[#received + 1] = event
+			end)
+			inst:emit({ id = "a", value = 1 })
+			inst:emit({ id = "a", value = 2 })
+			inst:emit({ id = "b", value = 3 })
+			assert.same({ { id = "a", value = 1 }, { id = "b", value = 3 } }, received)
 		end)
 	end)
 
@@ -193,12 +222,12 @@ describe("KeyedEmitter", function()
 			inst:subscribe(function()
 				called = true
 			end, { debounce = 0.3 })
-			inst:emit("a", "x")
+			inst:emit({ id = "a", value = "x" })
 			KeyedEmitter.teardown(inst)
 			gears._created[1]:fire()
 			assert.is_false(called)
 			assert.has_no.errors(function()
-				inst:emit("a", "y")
+				inst:emit({ id = "a", value = "y" })
 			end)
 		end)
 	end)

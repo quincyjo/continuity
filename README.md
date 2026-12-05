@@ -159,12 +159,13 @@ removed. Each type of event is exposed as a `KeyedEmitter`.
 ```lua
 media.sources:all()                     -- snapshot of all current sources
 media.sources:get(id)                   -- look up a source by id
-media.sources.additions:subscribe(function(id, source)
+media.sources.additions:subscribe(function(event)
+    local source = event.value
     source:subscribe(function(state) ... end)    -- subscribe to this source's state
     source.removal:subscribe(function() ... end) -- fires when this source is removed
 end)
-media.sources.updates:subscribe(function(id, source) ... end)
-media.sources.removals:subscribe(function(id) ... end)
+media.sources.updates:subscribe(function(event) ... end)
+media.sources.removals:subscribe(function(event) ... end)
 ```
 
 See [classes.md](docs/classes.md#observable) for `Observable`'s full API,
@@ -336,14 +337,15 @@ media.setup({
 })
 
 -- Each returns an unsub function if used in a temporary context, such as a popup or notification.
-media.sources.additions:subscribe(function(id, source) ... end)
+media.sources.additions:subscribe(function(event) ... end)
 -- Updates *should* only be fired when something has changed, but exact behaviour depends
 -- on the specific backend and upstream application.
-media.sources.updates:subscribe(function(id, source)
+media.sources.updates:subscribe(function(event)
+    local source = event.value
     -- source.state.title, .artist, .album, .art_path
     -- source.playback.play_pause(), .next(), .previous(), .stop()
 end)
-media.sources.removals:subscribe(function(source_id) ... end)
+media.sources.removals:subscribe(function(event) ... end)
 
 media.play_pause() -- play/pause most-recent source
 media.next()       -- skip forward

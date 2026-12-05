@@ -25,7 +25,8 @@ describe("audio.inputs registry", function()
 	describe("handles.add", function()
 		it("fires on_input_added with the handle", function()
 			local received
-			inst.additions:subscribe(function(_, h)
+			inst.additions:subscribe(function(event)
+				local h = event.value
 				received = h
 			end)
 			handles.add("263", { level = 41, muted = false, name = "Spotify", sink = 57 }, { app_name = "spotify" })
@@ -85,7 +86,8 @@ describe("audio.inputs registry", function()
 
 		it("fires on_input_removed with the id", function()
 			local removed_id
-			inst.removals:subscribe(function(id)
+			inst.removals:subscribe(function(event)
+				local id = event.id
 				removed_id = id
 			end)
 			handles.remove("263")
@@ -165,7 +167,8 @@ describe("audio.inputs registry", function()
 
 		it("fires on_input_updated with the handle", function()
 			local updated
-			inst.updates:subscribe(function(_, h)
+			inst.updates:subscribe(function(event)
+				local h = event.value
 				updated = h
 			end)
 			handles.update("263", { level = 60 })

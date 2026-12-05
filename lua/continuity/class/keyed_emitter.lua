@@ -2,12 +2,13 @@
 ---@field single_shot? boolean When true, guarantees at most once delivery per key. That key can only
 ---emit again once it has been cleared.
 
----@class KeyedEmitter<K, V> : Emitter<V> An Emitter which exposes keyed events, each with their own debounce windows.
----@field subscribe      fun(self, cb: fun(id: K, thing: V), opts?: SubscriptionOpts): fun()
----@field weak_subscribe fun(self, cb: fun(id: K, thing: V), opts?: SubscriptionOpts): fun()
+---@class KeyedEvent<K, V> A single keyed emitter event: identity and payload travel together as one value.
+---@field id    K
+---@field value V
 
----@class KeyedEmitterInternal<K, V> : KeyedEmitter<K, V>, EmitterInternal<V>
----@field emit  fun(self, id: K, thing: V)
+---@class KeyedEmitter<K, V> : Emitter<KeyedEvent<K, V>> An Emitter which exposes keyed events, each with their own debounce windows.
+
+---@class KeyedEmitterInternal<K, V> : KeyedEmitter<K, V>, EmitterInternal<KeyedEvent<K, V>>
 ---@field clear fun(self, id: K) Cancels any pending (not-yet-delivered) state for `id` and removes it,
 ---leaving the `id` available to be claimed again. Safe no-op if `id` has no pool.
 
@@ -103,10 +104,10 @@ KeyedEmitter = class.new("KeyedEmitter"):extends(Emitter)({
 				self:_untrack_pool_unsubs(cb)
 			end
 		end,
-		emit = function(self, id, thing)
-			local pool = self:_pool_for(id)
+		emit = function(self, event)
+			local pool = self:_pool_for(event.id)
 			if pool then
-				pool:fire(id, thing)
+				pool:fire(event)
 			end
 		end,
 		clear = function(self, id)

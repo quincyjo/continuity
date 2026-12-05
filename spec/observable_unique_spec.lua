@@ -19,7 +19,8 @@ describe("Observable", function()
 					return item.state
 				end)
 				local fired
-				unique.additions:subscribe(function(_, item)
+				unique.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -55,7 +56,8 @@ describe("Observable", function()
 				add(make_item("a1", "alpha"))
 
 				local removed_key
-				unique.removals:subscribe(function(key)
+				unique.removals:subscribe(function(event)
+					local key = event.id
 					removed_key = key
 				end)
 
@@ -72,7 +74,8 @@ describe("Observable", function()
 				add(make_item("a2", "alpha"))
 
 				local fired
-				unique.updates:subscribe(function(_, item)
+				unique.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -109,7 +112,8 @@ describe("Observable", function()
 					return item.state
 				end, Observable.UniqueStrategy.Last)
 				local fired
-				unique.additions:subscribe(function(_, item)
+				unique.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -125,7 +129,8 @@ describe("Observable", function()
 				add(make_item("a1", "alpha"))
 
 				local fired
-				unique.updates:subscribe(function(_, item)
+				unique.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -142,7 +147,8 @@ describe("Observable", function()
 				add(make_item("a1", "alpha"))
 
 				local removed_key
-				unique.removals:subscribe(function(key)
+				unique.removals:subscribe(function(event)
+					local key = event.id
 					removed_key = key
 				end)
 
@@ -159,7 +165,8 @@ describe("Observable", function()
 				add(make_item("a2", "alpha"))
 
 				local fired
-				unique.updates:subscribe(function(_, item)
+				unique.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -196,7 +203,8 @@ describe("Observable", function()
 					return item.state
 				end, Observable.UniqueStrategy.Recent)
 				local fired
-				unique.additions:subscribe(function(_, item)
+				unique.additions:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -212,7 +220,8 @@ describe("Observable", function()
 				add(make_item("a1", "alpha"))
 
 				local fired
-				unique.updates:subscribe(function(_, item)
+				unique.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -230,7 +239,8 @@ describe("Observable", function()
 				add(item_a1)
 
 				local fired
-				unique.updates:subscribe(function(_, item)
+				unique.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -250,7 +260,8 @@ describe("Observable", function()
 				add(item_a2) -- a2 is now shown (most recently added)
 
 				local fired
-				unique.updates:subscribe(function(_, item)
+				unique.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -267,7 +278,8 @@ describe("Observable", function()
 				add(make_item("a1", "alpha"))
 
 				local removed_key
-				unique.removals:subscribe(function(key)
+				unique.removals:subscribe(function(event)
+					local key = event.id
 					removed_key = key
 				end)
 
@@ -384,7 +396,8 @@ describe("Observable", function()
 				add(item_a1)
 
 				local fired
-				unique.updates:subscribe(function(_, item)
+				unique.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -421,7 +434,8 @@ describe("Observable", function()
 				add(item_a2)
 
 				local fired
-				unique.updates:subscribe(function(_, item)
+				unique.updates:subscribe(function(event)
+					local item = event.value
 					fired = item
 				end)
 
@@ -459,10 +473,12 @@ describe("Observable", function()
 				add(item_a)
 
 				local removed_key, added_item
-				unique.removals:subscribe(function(key)
+				unique.removals:subscribe(function(event)
+					local key = event.id
 					removed_key = key
 				end)
-				unique.additions:subscribe(function(_, item)
+				unique.additions:subscribe(function(event)
+					local item = event.value
 					added_item = item
 				end)
 

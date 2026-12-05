@@ -82,7 +82,8 @@ describe("audio (init)", function()
 
 		it("Audio.inputs.additions can be registered before setup() and fires after bind", function()
 			local received
-			Audio.inputs.additions:subscribe(function(_, h)
+			Audio.inputs.additions:subscribe(function(event)
+				local h = event.value
 				received = h
 			end)
 			Audio.setup({ backend = make_backend() })
@@ -93,7 +94,8 @@ describe("audio (init)", function()
 
 		it("Audio.sinks.additions can be registered before setup() and fires after bind", function()
 			local received
-			Audio.sinks.additions:subscribe(function(_, h)
+			Audio.sinks.additions:subscribe(function(event)
+				local h = event.value
 				received = h
 			end)
 			Audio.setup({ backend = make_backend() })
@@ -105,7 +107,8 @@ describe("audio (init)", function()
 
 		it("Audio.sources.additions can be registered before setup() and fires after bind", function()
 			local received
-			Audio.sources.additions:subscribe(function(_, h)
+			Audio.sources.additions:subscribe(function(event)
+				local h = event.value
 				received = h
 			end)
 			Audio.setup({ backend = make_backend() })

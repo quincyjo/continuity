@@ -67,7 +67,8 @@ describe("media module", function()
 			stop = function(_self) end,
 		}
 		media.setup({ backends = { fake_backend } })
-		media.sources.additions:subscribe(function(_, s)
+		media.sources.additions:subscribe(function(event)
+			local s = event.value
 			added = s
 		end)
 		-- sources.additions fires retroactively for already-known sources? No —
@@ -200,7 +201,8 @@ describe("media module", function()
 			},
 		})
 		local added_id
-		media.sources.additions:subscribe(function(_, s)
+		media.sources.additions:subscribe(function(event)
+			local s = event.value
 			added_id = s.id
 		end)
 		reg_seen.add("raw:1", "raw", { title = "T" })

@@ -18,7 +18,8 @@ describe("Observable", function()
 					return item.state
 				end)
 				local fired
-				grouped.additions:subscribe(function(_, group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					fired = group
 				end)
 
@@ -32,7 +33,8 @@ describe("Observable", function()
 					return item.state
 				end)
 				local fired
-				grouped.additions:subscribe(function(_, group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					fired = group
 				end)
 
@@ -48,7 +50,8 @@ describe("Observable", function()
 					return item.state
 				end)
 				local fired = {}
-				grouped.additions:subscribe(function(_, group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					fired[#fired + 1] = group.id
 				end)
 
@@ -80,7 +83,8 @@ describe("Observable", function()
 					return item.state
 				end)
 				local fired
-				grouped.updates:subscribe(function(_, group)
+				grouped.updates:subscribe(function(event)
+					local group = event.value
 					fired = group
 				end)
 
@@ -114,7 +118,8 @@ describe("Observable", function()
 				add(make_item("b", "sink"))
 
 				local fired
-				grouped.updates:subscribe(function(_, group)
+				grouped.updates:subscribe(function(event)
+					local group = event.value
 					fired = group
 				end)
 
@@ -133,10 +138,12 @@ describe("Observable", function()
 				add(make_item("b", "sink"))
 
 				local fired_ids = {}
-				grouped.updates:subscribe(function(_, group)
+				grouped.updates:subscribe(function(event)
+					local group = event.value
 					fired_ids[#fired_ids + 1] = group.id
 				end)
-				grouped.additions:subscribe(function(_, group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					fired_ids[#fired_ids + 1] = group.id
 				end)
 
@@ -162,7 +169,8 @@ describe("Observable", function()
 				add(make_item("b", "sink"))
 
 				local added_key
-				grouped.additions:subscribe(function(_, group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					added_key = group.id
 				end)
 
@@ -180,7 +188,8 @@ describe("Observable", function()
 				add(make_item("a", "sink"))
 
 				local removed_key
-				grouped.removals:subscribe(function(key)
+				grouped.removals:subscribe(function(event)
+					local key = event.id
 					removed_key = key
 				end)
 
@@ -213,7 +222,8 @@ describe("Observable", function()
 				add(make_item("a", "sink"))
 
 				local removed_key
-				grouped.removals:subscribe(function(key)
+				grouped.removals:subscribe(function(event)
+					local key = event.id
 					removed_key = key
 				end)
 
@@ -336,7 +346,8 @@ describe("Observable", function()
 				end)
 
 				local called = false
-				grouped.additions:subscribe(function(_, group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					group:subscribe(function()
 						called = true
 					end)
