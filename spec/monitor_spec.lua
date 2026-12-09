@@ -13,13 +13,13 @@ describe("Monitor", function()
 
 	it("push sets state", function()
 		local m = make()
-		m:push({ value = 1 })
+		m:emit({ value = 1 })
 		assert.equals(1, m.state.value)
 	end)
 
 	it("subscribe replays current state immediately if state is set", function()
 		local m = make()
-		m:push({ value = 1 })
+		m:emit({ value = 1 })
 		local received = {}
 		m:subscribe(function(s)
 			received[#received + 1] = s
@@ -46,7 +46,7 @@ describe("Monitor", function()
 		m:subscribe(function(s)
 			b[#b + 1] = s
 		end)
-		m:push({ value = 2 })
+		m:emit({ value = 2 })
 		assert.equals(1, #a)
 		assert.equals(1, #b)
 		assert.equals(2, a[1].value)
@@ -59,7 +59,7 @@ describe("Monitor", function()
 			received[#received + 1] = s
 		end)
 		unsub()
-		m:push({ value = 3 })
+		m:emit({ value = 3 })
 		assert.equals(0, #received)
 	end)
 
@@ -73,7 +73,7 @@ describe("Monitor", function()
 			b[#b + 1] = s
 		end)
 		unsub()
-		m:push({ value = 4 })
+		m:emit({ value = 4 })
 		assert.equals(0, #a)
 		assert.equals(1, #b)
 	end)
@@ -88,7 +88,7 @@ describe("Monitor", function()
 
 		it("replays current state immediately even with debounce opts", function()
 			local m = make()
-			m:push({ value = 1 })
+			m:emit({ value = 1 })
 			local received = {}
 			m:subscribe(function(s)
 				received[#received + 1] = s
@@ -99,14 +99,14 @@ describe("Monitor", function()
 
 		it("debounces subsequent pushes after replay", function()
 			local m = make()
-			m:push({ value = 1 })
+			m:emit({ value = 1 })
 			local received = {}
 			m:subscribe(function(s)
 				received[#received + 1] = s
 			end, { debounce = 0.05 })
 			assert.equals(1, #received)
-			m:push({ value = 2 })
-			m:push({ value = 3 })
+			m:emit({ value = 2 })
+			m:emit({ value = 3 })
 			assert.equals(1, #received)
 			gears._created[1]:fire()
 			assert.equals(2, #received)
@@ -117,7 +117,7 @@ describe("Monitor", function()
 	describe("weak_subscribe", function()
 		it("replays current state immediately if state is set", function()
 			local m = make()
-			m:push({ value = 1 })
+			m:emit({ value = 1 })
 			local received = {}
 			local cb = function(s)
 				received[#received + 1] = s
@@ -144,7 +144,7 @@ describe("Monitor", function()
 				received[#received + 1] = s
 			end
 			m:weak_subscribe(cb)
-			m:push({ value = 2 })
+			m:emit({ value = 2 })
 			assert.equals(1, #received)
 		end)
 
@@ -155,9 +155,9 @@ describe("Monitor", function()
 				count = count + 1
 			end
 			local unsub = m:weak_subscribe(cb)
-			m:push({})
+			m:emit({})
 			unsub()
-			m:push({})
+			m:emit({})
 			assert.equals(1, count)
 		end)
 
@@ -170,7 +170,7 @@ describe("Monitor", function()
 			m:weak_subscribe(cb)
 			cb = nil -- luacheck: ignore
 			collectgarbage("collect")
-			m:push({})
+			m:emit({})
 			assert.is_false(fired)
 		end)
 	end)

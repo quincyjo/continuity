@@ -11,9 +11,10 @@ describe("registry", function()
 	end)
 
 	describe("add", function()
-		it("fires on_added callback with correct source", function()
+		it("fires additions with correct source", function()
 			local called_with
-			reg:on_added(function(source)
+			reg.additions:subscribe(function(event)
+				local source = event.value
 				called_with = source
 			end)
 			registrar.add("mpd:127.0.0.1:6600", "mpd", { title = "Test Track" })
@@ -55,9 +56,10 @@ describe("registry", function()
 			registrar.add("mpd:127.0.0.1:6600", "mpd", { title = "Original", artist = "Artist" })
 		end)
 
-		it("merges partial state and fires on_updated", function()
+		it("merges partial state and fires updates", function()
 			local called_with
-			reg:on_updated(function(source)
+			reg.updates:subscribe(function(event)
+				local source = event.value
 				called_with = source
 			end)
 			registrar.update("mpd:127.0.0.1:6600", { status = "playing" })
@@ -74,7 +76,7 @@ describe("registry", function()
 
 		it("does not fire callback for unknown source_id", function()
 			local called = false
-			reg:on_updated(function()
+			reg.updates:subscribe(function()
 				called = true
 			end)
 			registrar.update("unknown:id", { title = "X" })
@@ -113,10 +115,10 @@ describe("registry", function()
 				reg, registrar = registry.new()
 			end)
 
-			it("capabilities-only update (empty state) fires on_updated", function()
+			it("capabilities-only update (empty state) fires updates", function()
 				registrar.add("src:1", "source", {}, { playback = make_executor(), flags = make_flags() })
 				local called = false
-				reg:on_updated(function()
+				reg.updates:subscribe(function()
 					called = true
 				end)
 				registrar.update(
@@ -171,9 +173,10 @@ describe("registry", function()
 			registrar.add("mpd:127.0.0.1:6600", "mpd", {})
 		end)
 
-		it("fires on_removed with the source_id", function()
+		it("fires removals with the source_id", function()
 			local removed_id
-			reg:on_removed(function(id)
+			reg.removals:subscribe(function(event)
+				local id = event.id
 				removed_id = id
 			end)
 			registrar.remove("mpd:127.0.0.1:6600")
@@ -188,10 +191,12 @@ describe("registry", function()
 		it("source_id from remove matches id from add", function()
 			local added_id, removed_id
 			local reg2, reg2_registrar = registry.new()
-			reg2:on_added(function(s)
+			reg2.additions:subscribe(function(event)
+				local s = event.value
 				added_id = s.id
 			end)
-			reg2:on_removed(function(id)
+			reg2.removals:subscribe(function(event)
+				local id = event.id
 				removed_id = id
 			end)
 			reg2_registrar.add("mpris:spotify", "spotify", {})
@@ -201,12 +206,12 @@ describe("registry", function()
 	end)
 
 	describe("multiple callbacks", function()
-		it("calls all registered on_added callbacks", function()
+		it("calls all registered additions callbacks", function()
 			local count = 0
-			reg:on_added(function()
+			reg.additions:subscribe(function()
 				count = count + 1
 			end)
-			reg:on_added(function()
+			reg.additions:subscribe(function()
 				count = count + 1
 			end)
 			registrar.add("x", "x", {})
@@ -217,7 +222,8 @@ describe("registry", function()
 	describe("registrar", function()
 		it("exposes add/update/remove that route through registry callbacks", function()
 			local added
-			reg:on_added(function(s)
+			reg.additions:subscribe(function(event)
+				local s = event.value
 				added = s
 			end)
 			registrar.add("mpris:vlc", "vlc", { title = "Track" })
@@ -495,20 +501,21 @@ describe("registry", function()
 			assert.is_near(15.0, reg:all()[1].state.position, 0.001)
 		end)
 
-		it("non-position fields still fire on_updated when position also present", function()
+		it("non-position fields still fire updates when position also present", function()
 			registrar.add("src:1", "source", { title = "Old" })
 			local updated
-			reg:on_updated(function(s)
+			reg.updates:subscribe(function(event)
+				local s = event.value
 				updated = s
 			end)
 			registrar.update("src:1", { title = "New", position = 5.0 })
 			assert.equals("New", updated.state.title)
 		end)
 
-		it("position-only update does not fire on_updated", function()
+		it("position-only update does not fire updates", function()
 			registrar.add("src:1", "source", {})
 			local called = false
-			reg:on_updated(function()
+			reg.updates:subscribe(function()
 				called = true
 			end)
 			registrar.update("src:1", { position = 10.0 })
@@ -972,14 +979,14 @@ describe("registry", function()
 	end)
 
 	describe("unsubscribe", function()
-		it("on_added returns a function", function()
-			local unsub = reg:on_added(function() end)
+		it("additions:subscribe returns a function", function()
+			local unsub = reg.additions:subscribe(function() end)
 			assert.is_function(unsub)
 		end)
 
-		it("unsubscribing on_added stops callback from firing on subsequent adds", function()
+		it("unsubscribing additions stops callback from firing on subsequent adds", function()
 			local count = 0
-			local unsub = reg:on_added(function()
+			local unsub = reg.additions:subscribe(function()
 				count = count + 1
 			end)
 			registrar.add("src:1", "source", {})
@@ -988,15 +995,15 @@ describe("registry", function()
 			assert.equals(1, count)
 		end)
 
-		it("on_updated returns a function", function()
-			local unsub = reg:on_updated(function() end)
+		it("updates:subscribe returns a function", function()
+			local unsub = reg.updates:subscribe(function() end)
 			assert.is_function(unsub)
 		end)
 
-		it("unsubscribing on_updated stops callback from firing on subsequent updates", function()
+		it("unsubscribing updates stops callback from firing on subsequent updates", function()
 			registrar.add("src:1", "source", {})
 			local count = 0
-			local unsub = reg:on_updated(function()
+			local unsub = reg.updates:subscribe(function()
 				count = count + 1
 			end)
 			registrar.update("src:1", { title = "A" })
@@ -1005,16 +1012,16 @@ describe("registry", function()
 			assert.equals(1, count)
 		end)
 
-		it("on_removed returns a function", function()
-			local unsub = reg:on_removed(function() end)
+		it("removals:subscribe returns a function", function()
+			local unsub = reg.removals:subscribe(function() end)
 			assert.is_function(unsub)
 		end)
 
-		it("unsubscribing on_removed stops callback from firing on subsequent removes", function()
+		it("unsubscribing removals stops callback from firing on subsequent removes", function()
 			registrar.add("src:1", "source", {})
 			registrar.add("src:2", "source", {})
 			local count = 0
-			local unsub = reg:on_removed(function()
+			local unsub = reg.removals:subscribe(function()
 				count = count + 1
 			end)
 			registrar.remove("src:1")
@@ -1023,17 +1030,17 @@ describe("registry", function()
 			assert.equals(1, count)
 		end)
 
-		it("on_updated (debounced) returns a function", function()
-			local unsub = reg:on_updated(function() end, { debounce = 0.2 })
+		it("updates:subscribe (debounced) returns a function", function()
+			local unsub = reg.updates:subscribe(function() end, { debounce = 0.2 })
 			assert.is_function(unsub)
 		end)
 
-		it("unsubscribing debounced on_updated stops callback from firing", function()
+		it("unsubscribing debounced updates stops callback from firing", function()
 			local gears_mod = require("gears")
 			gears_mod._created = {}
 			registrar.add("src:1", "source", {})
 			local count = 0
-			local unsub = reg:on_updated(function()
+			local unsub = reg.updates:subscribe(function()
 				count = count + 1
 			end, { debounce = 0.2 })
 			registrar.update("src:1", { title = "X" }) -- creates timer
@@ -1045,9 +1052,9 @@ describe("registry", function()
 			assert.equals(0, count)
 		end)
 
-		it("unsubscribing debounced on_updated with no pending timer is a no-op", function()
+		it("unsubscribing debounced updates with no pending timer is a no-op", function()
 			registrar.add("src:1", "source", {})
-			local unsub = reg:on_updated(function() end, { debounce = 0.2 })
+			local unsub = reg.updates:subscribe(function() end, { debounce = 0.2 })
 			assert.has_no.errors(function()
 				unsub()
 			end)
@@ -1099,60 +1106,15 @@ describe("registry", function()
 			registrar.add("src:1", "source", { title = "Track" })
 		end)
 
-		it("opts = nil behaves identically to non-debounced (fires immediately)", function()
-			local called = 0
-			reg:on_updated(function()
-				called = called + 1
-			end, nil)
-			registrar.update("src:1", { title = "Updated" })
-			assert.equals(1, called)
-			assert.equals(0, #gears_mod._created) -- no timer created
-		end)
-
-		it("debounced callback not called immediately on update", function()
-			local called = false
-			reg:on_updated(function()
-				called = true
-			end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "Updated" })
-			assert.is_false(called)
-		end)
-
-		it("debounced callback fires after timer with latest state", function()
-			local received
-			reg:on_updated(function(s)
-				received = s
-			end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "First" })
-			registrar.update("src:1", { title = "Second" })
-			-- two updates -> one timer (reset via :again()), not two timers
-			assert.equals(1, #gears_mod._created)
-			gears_mod._created[1]:fire()
-			assert.is_not_nil(received)
-			assert.equals("Second", received.state.title)
-		end)
-
-		it("two debounced subscriptions with different intervals fire independently", function()
-			local calls_a, calls_b = 0, 0
-			reg:on_updated(function()
-				calls_a = calls_a + 1
-			end, { debounce = 0.1 })
-			reg:on_updated(function()
-				calls_b = calls_b + 1
-			end, { debounce = 0.5 })
-			registrar.update("src:1", { title = "X" })
-			assert.equals(2, #gears_mod._created) -- one timer per subscription
-			gears_mod._created[1]:fire()
-			assert.equals(1, calls_a)
-			assert.equals(0, calls_b)
-			gears_mod._created[2]:fire()
-			assert.equals(1, calls_a)
-			assert.equals(1, calls_b)
-		end)
+		-- Generic debounce mechanics (timer reuse, independent intervals, opts=nil, immediate/debounced
+		-- coexistence, cancellation on remove) are KeyedEmitter's/Subscriptions' own contract now --
+		-- covered by spec/keyed_emitter_spec.lua and spec/subscriptions_spec.lua. What's left here is
+		-- registry's own routing decisions upstream of Observable: the position-only bypass and the
+		-- empty-partial-state guard.
 
 		it("position-only update when no timer pending: no timer started", function()
 			local called = false
-			reg:on_updated(function()
+			reg.updates:subscribe(function()
 				called = true
 			end, { debounce = 0.2 })
 			registrar.update("src:1", { position = 10.0 })
@@ -1161,56 +1123,28 @@ describe("registry", function()
 		end)
 
 		it("position-only update when timer pending: does not reset the timer", function()
-			reg:on_updated(function() end, { debounce = 0.2 })
+			reg.updates:subscribe(function() end, { debounce = 0.2 })
+			local received
+			reg.updates:subscribe(function(event)
+				local s = event.value
+				received = s
+			end, { debounce = 0.2 })
 			registrar.update("src:1", { title = "X" }) -- non-position: creates timer
 			assert.equals(1, #gears_mod._created)
-			local t = gears_mod._created[1]
-			registrar.update("src:1", { position = 99.0 }) -- position-only: must NOT call :again()
-			assert.equals(0, t.again_count)
+			registrar.update("src:1", { position = 99.0 }) -- position-only: must not touch Observable
+			assert.equals(1, #gears_mod._created) -- no second timer
+			gears_mod._created[1]:fire()
+			assert.equals("X", received.state.title) -- delivered state is from the real update, unaffected
 		end)
 
 		it("empty partial_state is a no-op: no callbacks fired, no timer started", function()
 			local called = false
-			reg:on_updated(function()
+			reg.updates:subscribe(function()
 				called = true
 			end, { debounce = 0.2 })
 			registrar.update("src:1", {})
 			assert.equals(0, #gears_mod._created)
 			assert.is_false(called)
-		end)
-
-		it("non-position update resets an already-pending timer via :again()", function()
-			reg:on_updated(function() end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "First" }) -- creates timer
-			local t = gears_mod._created[1]
-			registrar.update("src:1", { title = "Second" }) -- must call :again(), not create new timer
-			assert.equals(1, t.again_count)
-			assert.equals(1, #gears_mod._created) -- still only one timer instance
-		end)
-
-		it("source removal stops pending timer and callback does not fire after remove", function()
-			local called = false
-			reg:on_updated(function()
-				called = true
-			end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "X" })
-			local t = gears_mod._created[1]
-			registrar.remove("src:1")
-			assert.is_true(t.stopped)
-			-- Simulate OS timer race: timer fires after source was removed.
-			-- The callback guard (observable:get(id) nil check) suppresses the call.
-			t:fire()
-			assert.is_false(called)
-		end)
-
-		it("non-debounced subscriptions unaffected when debounced ones coexist", function()
-			local immediate_calls = 0
-			reg:on_updated(function()
-				immediate_calls = immediate_calls + 1
-			end)
-			reg:on_updated(function() end, { debounce = 0.2 })
-			registrar.update("src:1", { title = "X" })
-			assert.equals(1, immediate_calls)
 		end)
 	end)
 
@@ -1401,12 +1335,12 @@ describe("registry", function()
 			end)
 		end)
 
-		describe("on_removed", function()
+		describe("removal", function()
 			it("fires callback with source_id on remove", function()
 				registrar.add("src:1", "source", {})
 				local source = reg:all()[1]
 				local received_id
-				source:on_removed(function(id)
+				source.removal:subscribe(function(id)
 					received_id = id
 				end)
 				registrar.remove("src:1")
@@ -1417,12 +1351,44 @@ describe("registry", function()
 				registrar.add("src:1", "source", {})
 				local source = reg:all()[1]
 				local calls = 0
-				source:on_removed(function()
+				source.removal:subscribe(function()
 					calls = calls + 1
 				end)
 				registrar.remove("src:1")
 				registrar.remove("src:1")
 				assert.equals(1, calls)
+			end)
+		end)
+
+		describe("deprecated on_removed/weak_on_removed", function()
+			it("on_removed delegates to removal:subscribe", function()
+				registrar.add("src:1", "source", {})
+				local source = reg:all()[1]
+				local via_shim, via_removal
+				source:on_removed(function(id)
+					via_shim = id
+				end)
+				source.removal:subscribe(function(id)
+					via_removal = id
+				end)
+				registrar.remove("src:1")
+				assert.equals("src:1", via_shim)
+				assert.equals(via_shim, via_removal)
+			end)
+
+			it("weak_on_removed delegates to removal:weak_subscribe", function()
+				registrar.add("src:1", "source", {})
+				local source = reg:all()[1]
+				local via_shim, via_removal
+				source:weak_on_removed(function(id)
+					via_shim = id
+				end)
+				source.removal:weak_subscribe(function(id)
+					via_removal = id
+				end)
+				registrar.remove("src:1")
+				assert.equals("src:1", via_shim)
+				assert.equals(via_shim, via_removal)
 			end)
 		end)
 
@@ -1446,7 +1412,7 @@ describe("registry", function()
 			end)
 		end)
 
-		describe("on_control", function()
+		describe("actions", function()
 			it("fires with source state when a playback action dispatches", function()
 				registrar.add("src:1", "source", { title = "T" }, {
 					playback = make_executor(),
@@ -1454,11 +1420,67 @@ describe("registry", function()
 				})
 				local source = reg:all()[1]
 				local received
-				source:on_control(function(s)
+				source.actions:subscribe(function(s)
 					received = s
 				end)
 				source.playback:play()
 				assert.equals("T", received.title)
+			end)
+		end)
+
+		describe("deprecated on_control/weak_on_control/control_event", function()
+			it("on_control delegates to actions:subscribe", function()
+				registrar.add("src:1", "source", { title = "T" }, {
+					playback = make_executor(),
+					flags = { can_control = true, can_play = true, can_pause = true },
+				})
+				local source = reg:all()[1]
+				local via_shim, via_actions
+				source:on_control(function(s)
+					via_shim = s
+				end)
+				source.actions:subscribe(function(s)
+					via_actions = s
+				end)
+				source.playback:play()
+				assert.equals("T", via_shim.title)
+				assert.equals(via_shim, via_actions)
+			end)
+
+			it("weak_on_control delegates to actions:weak_subscribe", function()
+				registrar.add("src:1", "source", { title = "T" }, {
+					playback = make_executor(),
+					flags = { can_control = true, can_play = true, can_pause = true },
+				})
+				local source = reg:all()[1]
+				local via_shim, via_actions
+				source:weak_on_control(function(s)
+					via_shim = s
+				end)
+				source.actions:weak_subscribe(function(s)
+					via_actions = s
+				end)
+				source.playback:play()
+				assert.equals("T", via_shim.title)
+				assert.equals(via_shim, via_actions)
+			end)
+
+			it("control_event delegates to actions:emit", function()
+				registrar.add("src:1", "source", { title = "T" }, {
+					playback = make_executor(),
+					flags = { can_control = true, can_play = true, can_pause = true },
+				})
+				local source = reg:all()[1]
+				local via_shim, via_actions
+				source:on_control(function(s)
+					via_shim = s
+				end)
+				source.actions:subscribe(function(s)
+					via_actions = s
+				end)
+				source:control_event({ title = "Manual" })
+				assert.equals("Manual", via_shim.title)
+				assert.equals(via_shim, via_actions)
 			end)
 		end)
 	end)

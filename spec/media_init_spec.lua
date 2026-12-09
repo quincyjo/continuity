@@ -56,7 +56,7 @@ describe("media module", function()
 		assert.is_function(started_with.remove)
 	end)
 
-	it("on_source_added callback is not replayed for sources added before subscription", function()
+	it("additions callback is not replayed for sources added before subscription", function()
 		local media = fresh_media()
 		local added
 		local fake_backend = {
@@ -67,10 +67,11 @@ describe("media module", function()
 			stop = function(_self) end,
 		}
 		media.setup({ backends = { fake_backend } })
-		media.sources:on_added(function(s)
+		media.sources.additions:subscribe(function(event)
+			local s = event.value
 			added = s
 		end)
-		-- sources.on_added fires retroactively for already-known sources? No —
+		-- sources.additions fires retroactively for already-known sources? No —
 		-- sources.all() provides the snapshot; callbacks are for future events.
 		assert.is_nil(added) -- callback registered after setup; prior add not replayed
 	end)
@@ -134,24 +135,24 @@ describe("media module", function()
 		assert.equals(1, #notifications_fired)
 	end)
 
-	it("sources.on_added returns an unsubscribe function", function()
+	it("sources.additions:subscribe returns an unsubscribe function", function()
 		local media = fresh_media()
 		media.setup({ backends = {} })
-		local unsub = media.sources:on_added(function() end)
+		local unsub = media.sources.additions:subscribe(function() end)
 		assert.is_function(unsub)
 	end)
 
-	it("sources.on_updated returns an unsubscribe function", function()
+	it("sources.updates:subscribe returns an unsubscribe function", function()
 		local media = fresh_media()
 		media.setup({ backends = {} })
-		local unsub = media.sources:on_updated(function() end)
+		local unsub = media.sources.updates:subscribe(function() end)
 		assert.is_function(unsub)
 	end)
 
-	it("sources.on_removed returns an unsubscribe function", function()
+	it("sources.removals:subscribe returns an unsubscribe function", function()
 		local media = fresh_media()
 		media.setup({ backends = {} })
-		local unsub = media.sources:on_removed(function() end)
+		local unsub = media.sources.removals:subscribe(function() end)
 		assert.is_function(unsub)
 	end)
 
@@ -200,7 +201,8 @@ describe("media module", function()
 			},
 		})
 		local added_id
-		media.sources:on_added(function(s)
+		media.sources.additions:subscribe(function(event)
+			local s = event.value
 			added_id = s.id
 		end)
 		reg_seen.add("raw:1", "raw", { title = "T" })

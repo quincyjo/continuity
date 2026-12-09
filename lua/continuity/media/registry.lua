@@ -157,7 +157,7 @@ function registry.new()
 							local src = r:get(self._source_id)
 							if src then
 								src.state.position = pos
-								self:push(pos)
+								self:emit(pos)
 							end
 						end)
 					end
@@ -214,7 +214,8 @@ function registry.new()
 			for _, cb in ipairs(state.on_playback_action_cbs) do
 				cb(src, action)
 			end
-			src:control_event(src.state)
+			---@cast src MediaSource|ControllableInternal<MediaState>
+			src.actions:emit(src.state)
 		end
 		local volume
 		if vol_executor and flags.can_set_volume then
@@ -403,7 +404,7 @@ function registry.new()
 		local pos_only = false
 		if partial_state.position ~= nil then
 			pos_only = is_position_only(partial_state, flags)
-			source.position:push(partial_state.position)
+			source.position:emit(partial_state.position)
 		end
 
 		-- Material change: Observable fires per-source _subs and collection on_updated callbacks.

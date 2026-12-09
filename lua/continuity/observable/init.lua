@@ -1,11 +1,18 @@
 ---@generic T: Subscribable, Removable
 ---@class Observable<T>
----@field on_added        fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun()
----@field on_updated      fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun()
----@field on_removed      fun(self: Observable<T>, cb: fun(id: string)): fun()
----@field weak_on_added   fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun()
----@field weak_on_updated fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun()
----@field weak_on_removed fun(self: Observable<T>, cb: fun(id: string)): fun()
+---@field additions       KeyedEmitter<string, T> Fires a KeyedEvent (`.id`, `.value` the item) when an item is added,
+---at most once per `id` lifespan. If `id` is removed and then added again, a separate event will be observed. If the
+---item is removed before a subscriber's debounce has elapsed, no event will be observed for that item.
+---@field updates         KeyedEmitter<string, T> Fires a KeyedEvent (`.id`, `.value` the item) on every update.
+---@field removals        KeyedEmitter<string, nil> Fires a KeyedEvent (`.id`, `.value` nil) when an item is removed,
+---at most once per `id` lifespan. If `id` is added and then removed again, a separate event will be observed. If the
+---item is added and removed again before a subscriber's debounce has elapsed, no event will be observed for that item.
+---@field on_added        fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.additions:subscribe`.
+---@field on_updated      fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.updates:subscribe`.
+---@field on_removed      fun(self: Observable<T>, cb: fun(id: string)): fun() Deprecated; use `self.removals:subscribe`.
+---@field weak_on_added   fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.additions:weak_subscribe`.
+---@field weak_on_updated fun(self: Observable<T>, cb: fun(handle: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.updates:weak_subscribe`.
+---@field weak_on_removed fun(self: Observable<T>, cb: fun(id: string)): fun() Deprecated; use `self.removals:weak_subscribe`.
 ---@field all             fun(self: Observable<T>): T[]
 ---@field get             fun(self: Observable<T>, id: string): T|nil
 ---@field group_by        fun(self: Observable<T>, group_by: fun(observed: T): `K`): Observable<Group<`K`, T>>
@@ -22,51 +29,7 @@
 ---@field remove fun(self: Observable<T>, id: string): T|nil
 
 local class = require("continuity.class")
-local gears = require("gears")
-local Subscriptions = require("continuity.util.subscriptions")
-
----@generic T
----@param observable Observable<T>
----@param id string
----@param timers table<string, table<number, table>>
----@param pools table<number, Subscriptions>
----@param clears_self boolean
-local function schedule_debounced(observable, id, timers, pools, clears_self)
-	if not timers[id] then
-		timers[id] = {}
-	end
-	for d, pool in pairs(pools) do
-		if pool.is_empty then
-			pools[d] = nil
-			for _, item_timer in pairs(timers) do
-				if item_timer[d] then
-					item_timer[d]:stop()
-					item_timer[d] = nil
-				end
-			end
-		else
-			local t = timers[id][d]
-			if t then
-				t:again()
-			else
-				timers[id][d] = gears.timer({
-					timeout = d,
-					autostart = true,
-					single_shot = true,
-					callback = function()
-						if clears_self then
-							timers[id][d] = nil
-						end
-						local it = observable:get(id)
-						if it then
-							pool:fire(it)
-						end
-					end,
-				})
-			end
-		end
-	end
-end
+local KeyedEmitter = require("continuity.class.keyed_emitter")
 
 ---@class ObservableClass
 ---@generic T, S
@@ -83,55 +46,39 @@ Observable.UniqueStrategy = {
 Observable.MT = {
 	__index = {
 		on_added = function(self, cb, opts)
-			if opts and opts.debounce then
-				local d = opts.debounce
-				if not self._debounced_on_added[d] then
-					self._debounced_on_added[d] = Subscriptions()
-				end
-				return self._debounced_on_added[d]:add(cb)
-			end
-			return self._on_added_cbs:add(cb)
+			return self.additions:subscribe(function(event)
+				cb(event.value)
+			end, opts)
 		end,
 
 		on_updated = function(self, cb, opts)
-			if opts and opts.debounce then
-				local d = opts.debounce
-				if not self._debounced_on_updated[d] then
-					self._debounced_on_updated[d] = Subscriptions()
-				end
-				return self._debounced_on_updated[d]:add(cb)
-			end
-			return self._on_updated_cbs:add(cb)
+			return self.updates:subscribe(function(event)
+				cb(event.value)
+			end, opts)
 		end,
 
 		on_removed = function(self, cb)
-			return self._on_removed_cbs:add(cb)
+			return self.removals:subscribe(function(event)
+				cb(event.id)
+			end)
 		end,
 
 		weak_on_added = function(self, cb, opts)
-			if opts and opts.debounce then
-				local d = opts.debounce
-				if not self._debounced_on_added[d] then
-					self._debounced_on_added[d] = Subscriptions()
-				end
-				return self._debounced_on_added[d]:weak_add(cb)
-			end
-			return self._on_added_cbs:weak_add(cb)
+			return self.additions:weak_subscribe(function(event)
+				cb(event.value)
+			end, opts)
 		end,
 
 		weak_on_updated = function(self, cb, opts)
-			if opts and opts.debounce then
-				local d = opts.debounce
-				if not self._debounced_on_updated[d] then
-					self._debounced_on_updated[d] = Subscriptions()
-				end
-				return self._debounced_on_updated[d]:weak_add(cb)
-			end
-			return self._on_updated_cbs:weak_add(cb)
+			return self.updates:weak_subscribe(function(event)
+				cb(event.value)
+			end, opts)
 		end,
 
 		weak_on_removed = function(self, cb)
-			return self._on_removed_cbs:weak_add(cb)
+			return self.removals:weak_subscribe(function(event)
+				cb(event.id)
+			end)
 		end,
 
 		add = function(self, item)
@@ -139,8 +86,7 @@ Observable.MT = {
 				return false
 			end
 			self.items[item.id] = item
-			self._on_added_cbs:fire(item)
-			schedule_debounced(self, item.id, self._debounced_timers_added, self._debounced_on_added, true)
+			self.additions:emit({ id = item.id, value = item })
 			return true
 		end,
 
@@ -149,14 +95,11 @@ Observable.MT = {
 			if not item then
 				return false
 			end
-			item:push(state)
-			self._on_updated_cbs:fire(item)
-			if self._debounced_timers_added[id] then
-				for _, t in pairs(self._debounced_timers_added[id]) do
-					t:again()
-				end
-			end
-			schedule_debounced(self, id, self._debounced_timers_updated, self._debounced_on_updated, false)
+			item:emit(state)
+			self.updates:emit({ id = id, value = item })
+			-- Re-arms a pending "added" notification with the item's current state; a no-op once
+			-- that notification already fired (additions is single_shot).
+			self.additions:emit({ id = id, value = item })
 			return true
 		end,
 
@@ -165,21 +108,15 @@ Observable.MT = {
 			if not item then
 				return nil
 			end
-			if self._debounced_timers_added[id] then
-				for _, t in pairs(self._debounced_timers_added[id]) do
-					t:stop()
-				end
-				self._debounced_timers_added[id] = nil
-			end
-			if self._debounced_timers_updated[id] then
-				for _, t in pairs(self._debounced_timers_updated[id]) do
-					t:stop()
-				end
-				self._debounced_timers_updated[id] = nil
-			end
+			-- Cancel any pending added/updated notification for this id, and discard any closed
+			-- pool left over from this id's prior lifecycle, so a future add/remove of the same id
+			-- starts clean rather than inheriting stale state.
+			self.additions:clear(id)
+			self.updates:clear(id)
+			self.removals:clear(id)
 			class.of(item).teardown(item)
 			self.items[id] = nil
-			self._on_removed_cbs:fire(id)
+			self.removals:emit({ id = id, value = nil })
 			return item
 		end,
 
@@ -240,13 +177,9 @@ Observable.MT = {
 
 function Observable.init(inst)
 	inst = inst or {}
-	inst._on_added_cbs = Subscriptions()
-	inst._on_updated_cbs = Subscriptions()
-	inst._on_removed_cbs = Subscriptions()
-	inst._debounced_on_added = {}
-	inst._debounced_on_updated = {}
-	inst._debounced_timers_added = {}
-	inst._debounced_timers_updated = {}
+	inst.additions = KeyedEmitter({ single_shot = true })
+	inst.updates = KeyedEmitter({ single_shot = false })
+	inst.removals = KeyedEmitter({ single_shot = true })
 	inst.items = {}
 	return inst
 end

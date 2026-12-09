@@ -12,13 +12,14 @@ describe("Observable", function()
 			obs, add, update, remove = make_observable()
 		end)
 
-		describe("on_added", function()
+		describe("additions", function()
 			it("fires when the first item for a key is added", function()
 				local grouped = obs:group_by(function(item)
 					return item.state
 				end)
 				local fired
-				grouped:on_added(function(group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					fired = group
 				end)
 
@@ -32,7 +33,8 @@ describe("Observable", function()
 					return item.state
 				end)
 				local fired
-				grouped:on_added(function(group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					fired = group
 				end)
 
@@ -48,7 +50,8 @@ describe("Observable", function()
 					return item.state
 				end)
 				local fired = {}
-				grouped:on_added(function(group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					fired[#fired + 1] = group.id
 				end)
 
@@ -63,7 +66,7 @@ describe("Observable", function()
 					return item.state
 				end)
 				local count = 0
-				grouped:on_added(function()
+				grouped.additions:subscribe(function()
 					count = count + 1
 				end)
 
@@ -74,13 +77,14 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_updated", function()
+		describe("updates", function()
 			it("fires when a second item is added to an existing group", function()
 				local grouped = obs:group_by(function(item)
 					return item.state
 				end)
 				local fired
-				grouped:on_updated(function(group)
+				grouped.updates:subscribe(function(event)
+					local group = event.value
 					fired = group
 				end)
 
@@ -97,7 +101,7 @@ describe("Observable", function()
 					return item.state
 				end)
 				local called = false
-				grouped:on_updated(function()
+				grouped.updates:subscribe(function()
 					called = true
 				end)
 
@@ -114,7 +118,8 @@ describe("Observable", function()
 				add(make_item("b", "sink"))
 
 				local fired
-				grouped:on_updated(function(group)
+				grouped.updates:subscribe(function(event)
+					local group = event.value
 					fired = group
 				end)
 
@@ -133,17 +138,19 @@ describe("Observable", function()
 				add(make_item("b", "sink"))
 
 				local fired_ids = {}
-				grouped:on_updated(function(group)
+				grouped.updates:subscribe(function(event)
+					local group = event.value
 					fired_ids[#fired_ids + 1] = group.id
 				end)
-				grouped:on_added(function(group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					fired_ids[#fired_ids + 1] = group.id
 				end)
 
 				update("a", "source")
 
-				-- "sink" group still has item b → on_updated("sink")
-				-- "source" is a new group → on_added("source")
+				-- "sink" group still has item b → updates("sink")
+				-- "source" is a new group → additions("source")
 				assert.is_true(#fired_ids >= 1)
 				local found_sink = false
 				for _, id in ipairs(fired_ids) do
@@ -154,7 +161,7 @@ describe("Observable", function()
 				assert.is_true(found_sink)
 			end)
 
-			it("fires on_added for new key when an item moves", function()
+			it("fires additions for new key when an item moves", function()
 				local grouped = obs:group_by(function(item)
 					return item.state
 				end)
@@ -162,7 +169,8 @@ describe("Observable", function()
 				add(make_item("b", "sink"))
 
 				local added_key
-				grouped:on_added(function(group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					added_key = group.id
 				end)
 
@@ -172,7 +180,7 @@ describe("Observable", function()
 			end)
 		end)
 
-		describe("on_removed", function()
+		describe("removals", function()
 			it("fires with the group key when the last item is removed", function()
 				local grouped = obs:group_by(function(item)
 					return item.state
@@ -180,7 +188,8 @@ describe("Observable", function()
 				add(make_item("a", "sink"))
 
 				local removed_key
-				grouped:on_removed(function(key)
+				grouped.removals:subscribe(function(event)
+					local key = event.id
 					removed_key = key
 				end)
 
@@ -197,7 +206,7 @@ describe("Observable", function()
 				add(make_item("b", "sink"))
 
 				local called = false
-				grouped:on_removed(function()
+				grouped.removals:subscribe(function()
 					called = true
 				end)
 
@@ -206,14 +215,15 @@ describe("Observable", function()
 				assert.is_false(called)
 			end)
 
-			it("fires on_removed for old key when the last item moves to a different key", function()
+			it("fires removals for old key when the last item moves to a different key", function()
 				local grouped = obs:group_by(function(item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
 
 				local removed_key
-				grouped:on_removed(function(key)
+				grouped.removals:subscribe(function(event)
+					local key = event.id
 					removed_key = key
 				end)
 
@@ -336,7 +346,8 @@ describe("Observable", function()
 				end)
 
 				local called = false
-				grouped:on_added(function(group)
+				grouped.additions:subscribe(function(event)
+					local group = event.value
 					group:subscribe(function()
 						called = true
 					end)
@@ -389,12 +400,12 @@ describe("Observable", function()
 		end)
 
 		describe("unsubscribe", function()
-			it("on_added unsub stops further callbacks", function()
+			it("additions unsub stops further callbacks", function()
 				local grouped = obs:group_by(function(item)
 					return item.state
 				end)
 				local count = 0
-				local unsub = grouped:on_added(function()
+				local unsub = grouped.additions:subscribe(function()
 					count = count + 1
 				end)
 
@@ -405,14 +416,14 @@ describe("Observable", function()
 				assert.equals(1, count)
 			end)
 
-			it("on_updated unsub stops further callbacks", function()
+			it("updates unsub stops further callbacks", function()
 				local grouped = obs:group_by(function(item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
 
 				local count = 0
-				local unsub = grouped:on_updated(function()
+				local unsub = grouped.updates:subscribe(function()
 					count = count + 1
 				end)
 
@@ -423,7 +434,7 @@ describe("Observable", function()
 				assert.equals(1, count)
 			end)
 
-			it("on_removed unsub stops further callbacks", function()
+			it("removals unsub stops further callbacks", function()
 				local grouped = obs:group_by(function(item)
 					return item.state
 				end)
@@ -431,7 +442,7 @@ describe("Observable", function()
 				add(make_item("b", "source"))
 
 				local count = 0
-				local unsub = grouped:on_removed(function()
+				local unsub = grouped.removals:subscribe(function()
 					count = count + 1
 				end)
 

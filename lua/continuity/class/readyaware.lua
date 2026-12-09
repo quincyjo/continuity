@@ -1,8 +1,10 @@
----@class ReadyAware<T> : Subscribable<T>
+---@class ReadyAware<T> : Subscribable<T> A Subscribable which may not yet have
+---data. `state` may be `nil`, and `on_ready` can be used to receive the initial
+---state (or immediately if known) where `subscribe` fires only when a known
+---state changes.
 ---@field on_ready fun(self, cb: fun(state: T))
 
----@class ReadyAwareInternal<T> : ReadyAware<T>
----@field push fun(self, state: T)
+---@class ReadyAwareInternal<T> : ReadyAware<T>, SubscribableInternal<T>
 
 local class = require("continuity.class")
 local Subscribable = require("continuity.class.subscribable")
@@ -21,7 +23,7 @@ local ReadyAware = class.new("ReadyAware"):extends(Subscribable)({
 				self._ready_cbs[#self._ready_cbs + 1] = cb
 			end
 		end,
-		push = function(self, state)
+		emit = function(self, state)
 			self.state = state
 			if not self._ready then
 				self._ready = true
