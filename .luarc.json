@@ -1,10 +1,29 @@
 {
-  "globals": [
-    "describe",
-    "it",
-    "before_each",
-    "after_each",
-    "pending",
-    "assert"
-  ]
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime": {
+    "version": "LuaJIT"
+  },
+  "workspace": {
+    "checkThirdParty": false,
+    "library": ["/usr/share/awesome/lib", "/usr/local/share/awesome/lib"]
+  },
+  "diagnostics": {
+    "globals": [
+      "awesome",
+      "client",
+      "screen",
+      "tag",
+      "mouse",
+      "root",
+      "drawin",
+      "keygrabber",
+      "mousegrabber",
+      "describe",
+      "it",
+      "before_each",
+      "after_each",
+      "pending",
+      "assert"
+    ]
+  }
 }
