@@ -95,6 +95,30 @@ require("luarocks.loader")
 > luarocks install lua-cjson
 > ```
 
+> Note: You may need to specify the lua version to install the rock for if your
+> AwesomeWM runtime differs from the system lua version.
+>
+> ```sh
+> # System lua is 5.3.
+> $ lua -v
+> Lua 5.3.6  Copyright (C) 1994-2020 Lua.org, PUC-Rio
+> # Awesome runtime is LuaJIT 2.1 (Lua 5.1).
+> $ awesome -v
+> awesome v4.3-1739-gc104846a (Too long)
+>  • Compiled against Lua 5.1.4 (running with LuaJIT 2.1.1703358377)
+>  • API level: 4
+>  • D-Bus support: yes
+>  • xcb-errors support: no
+>  • execinfo support: yes
+>  • xcb-randr version: 1.6
+>  • LGI version: 0.9.2
+>  • Transparency enabled: yes
+>  • Custom search paths: no
+> # So the rocks needs to be installed explicitly for 5.1.
+> $ luarocks install continuity --lua-version=5.1
+> $ luarocks install lua-cjson --lua-version=5.1
+> ```
+
 **Via git:**
 
 ```bash
