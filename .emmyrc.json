@@ -1,0 +1,7 @@
+{
+  "workspace": {
+    "library": [
+      { "path": "/usr/share/awesome/lib", "ignoreGlobs": ["naughty.lua", "beautiful.lua"] }
+    ]
+  }
+}
