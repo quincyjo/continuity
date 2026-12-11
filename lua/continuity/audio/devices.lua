@@ -117,7 +117,7 @@ function devices.new()
 	end
 
 	local function bind(api_sub)
-		---@param handle AudioHandleInternal
+		---@param handle AudioHandle|ControllableInternal<AudioState>
 		---@param level AudioLevel
 		---@param muted AudioMuted
 		local function update_level_muted(handle, level, muted)
