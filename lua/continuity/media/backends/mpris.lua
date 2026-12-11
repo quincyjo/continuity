@@ -11,6 +11,8 @@ local grep = require("continuity.tools.grep")
 ---@class MprisOpts
 ---@field service_name_xdg_lookup? table<string, string> Map of XDG name to service name pattern.
 
+---@class continuity.media.backends.mpris
+---@overload fun(opts?: MprisOpts): Backend
 local mpris = {}
 
 -- Private exports for testability.
@@ -493,13 +495,13 @@ end
 local function create_backend(opts)
 	---@type SourceRegistrar
 	local registry
-	---@type table<string, string>
+	---@type table<string, string?>
 	local known_players = {} -- service_name -> source_id
 	---@type table<string, string>
 	local unique_name_map = {} -- unique bus name (:1.xxx) -> service_name
 	---@type table<string, string>
 	local reverse_players = {} -- source_id -> service_name
-	---@type table<string, table>
+	---@type table<string, table?>
 	local position_timers = {} -- source_id -> gears.timer
 	---@type table<string, string>
 	local track_ids = {} -- source_id -> current mpris:trackid
@@ -512,7 +514,7 @@ local function create_backend(opts)
 	--- here if occupied. This queues changes so that add_player has the newest
 	--- state. This is to guard against MPRIS timeouts when the monitor
 	--- outpaces application startup.
-	---@type table<string, {state: MediaState, flags: PlaybackFlags}|true>
+	---@type table<string, ({state: MediaState, flags: PlaybackFlags}|true)?>
 	local pending_adds = {}
 
 	local service_name_xdg_lookup = opts and opts.service_name_xdg_lookup or default_service_name_xdg_lookup
@@ -544,15 +546,13 @@ local function create_backend(opts)
 				return
 			end
 			track_ids[source_id] = state.track_id
-			if state or can_flags then
-				if pending_adds[service_name] then
-					pending_adds[service_name] = {
-						state = state,
-						flags = can_flags,
-					}
-				else
-					reg.update(source_id, state or {}, can_flags)
-				end
+			if pending_adds[service_name] then
+				pending_adds[service_name] = {
+					state = state,
+					flags = can_flags,
+				}
+			else
+				reg.update(source_id, state, can_flags)
 			end
 		end)
 	end
@@ -586,7 +586,7 @@ local function create_backend(opts)
 		end
 		table.insert(position_callbacks[source_id], cb)
 		if not position_timers[source_id] then
-			position_timers[source_id] = gears.timer({
+			position_timers[source_id] = gears.timer.new({
 				timeout = 1,
 				autostart = true,
 				callback = function()
@@ -1024,9 +1024,11 @@ local function create_backend(opts)
 	}
 end
 
-return setmetatable({}, {
-	__call = function(_)
-		return create_backend()
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(mpris, {
+	__call = function(_, opts)
+		return create_backend(opts)
 	end,
-	__index = mpris,
 })
+
+return mpris

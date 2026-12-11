@@ -4,6 +4,7 @@
 ---@field weak_on_control fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun() Deprecated; use `self.actions:weak_subscribe`.
 
 ---@class ControllableInternal<T> : Controllable<T>
+---@field actions       EmitterInternal<T>
 ---@field control_event fun(self, state: T) Deprecated; use `self.actions:emit`.
 
 local class = require("continuity.class")

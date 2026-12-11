@@ -9,6 +9,8 @@ local Process = require("continuity.util.process")
 ---@field fps?      integer  -- transition steps in fps, default 30
 ---@field filter?   fun(name: string): boolean  -- override default (video|backlight) pattern
 
+---@class continuity.backlight.backends.acpilight
+---@overload fun(opts?: AcpilightOptions): BacklightBackend
 local acpilight = {}
 
 ---@param name string
@@ -90,20 +92,21 @@ local function create(opts)
 	local fps = opts.fps or 30
 	local filter = opts.filter or acpilight._default_filter
 
+	---@type BacklightBackendCallbacks?
 	local callbacks = nil
 	local known = {}
 	local buf = {}
 
-	---@type table<string, integer>
+	---@type table<string, integer?>
 	local adj_queued = {}
-	---@type table<string, function>
+	---@type table<string, function?>
 	local adj_cb_queued = {}
 	---@type table<string, boolean>
 	local adj_in_progress = {}
 
-	---@type table<string, integer>
+	---@type table<string, integer?>
 	local set_queued = {}
-	---@type table<string, function>
+	---@type table<string, function?>
 	local set_cb_queued = {}
 	---@type table<string, boolean>
 	local set_in_progress = {}
@@ -324,8 +327,11 @@ done]],
 	return backend
 end
 
-return setmetatable(acpilight, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(acpilight, {
 	__call = function(_, opts)
 		return create(opts)
 	end,
 })
+
+return acpilight

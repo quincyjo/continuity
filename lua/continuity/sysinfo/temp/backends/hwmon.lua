@@ -14,6 +14,8 @@ local CPU_LABELS = {
 	Tctl = true,
 }
 
+---@class continuity.sysinfo.temp.backends.hwmon
+---@overload fun(opts?: HwmonOptions): TempBackend
 local hwmon = {}
 
 ---@param t number|nil  Degrees Celsius
@@ -164,6 +166,7 @@ local function create(opts)
 	local interval = opts.interval or 5
 	local cpu_device = opts.cpu_device
 	local exclude = opts.exclude
+	---@type fun(state: TempState)?
 	local on_update = nil
 	local buf = {}
 
@@ -208,8 +211,11 @@ local function create(opts)
 	}
 end
 
-return setmetatable(hwmon, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(hwmon, {
 	__call = function(_, opts)
 		return create(opts)
 	end,
 })
+
+return hwmon

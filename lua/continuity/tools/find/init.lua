@@ -78,6 +78,8 @@ end
 
 -- ─── Public API ──────────────────────────────────────────────────────────────
 
+---@class continuity.tools.find
+---@overload fun(opts: string|FindOpts, cb: FindCallback)
 local find = {}
 
 function find.checkhealth()
@@ -127,7 +129,7 @@ function find.stream(opts_raw, cb)
 	end
 	local argv = { selected.command, unpack(selected.build_args(opts)) }
 	local buffer = {}
-	local timer = gears.timer({
+	local timer = gears.timer.new({
 		timeout = 0,
 		single_shot = true,
 		callback = function()
@@ -160,7 +162,8 @@ find._set_backend = function(b)
 	selected = b
 end
 
-return setmetatable(find, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(find, {
 	__call = function(_, opts_raw, cb)
 		local opts = normalize(opts_raw or {})
 		if not selected then
@@ -178,3 +181,5 @@ return setmetatable(find, {
 		end)
 	end,
 })
+
+return find

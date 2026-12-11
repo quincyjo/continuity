@@ -5,6 +5,8 @@ local Process = require("continuity.util.process")
 ---@class UdevadmOptions
 ---@field poll? integer|boolean Whether or not polling should be enabled or a custom rate, Default is 30s
 
+---@class continuity.sysinfo.bat.backends.udevadm
+---@overload fun(opts?: UdevadmOptions): BatteryBackend
 local udevadm_mod = {}
 
 local READ_CMD = [[
@@ -25,7 +27,10 @@ local READ_CMD = [[
 ---@return table  { ac = {name->online_val}, batteries = {name->{field->val}} }
 function udevadm_mod._parse_bat_output(stdout)
 	local raw = { ac = {}, batteries = {} }
-	local cur_name, cur_fields
+	---@type string?
+	local cur_name
+	---@type table<string, string>?
+	local cur_fields
 
 	local function flush()
 		if not cur_name or not cur_fields then
@@ -145,7 +150,7 @@ function udevadm_mod._compute_bat_state(raw)
 	}
 end
 
----@param opts UdevadmOptions
+---@param opts? UdevadmOptions
 ---@return BatteryBackend
 local function create(opts)
 	opts = opts or {}
@@ -155,7 +160,9 @@ local function create(opts)
 	end
 	local poll_interval = (poll_opt == true) and 30 or (type(poll_opt) == "number" and poll_opt > 0 and poll_opt or nil)
 
+	---@type fun(state: BatState)?
 	local on_update = nil
+	---@type table?
 	local poll_timer = nil
 
 	local function do_read()
@@ -193,7 +200,7 @@ local function create(opts)
 			do_read()
 			proc:start()
 			if poll_interval then
-				poll_timer = gears.timer({ timeout = poll_interval, autostart = true, callback = do_read })
+				poll_timer = gears.timer.new({ timeout = poll_interval, autostart = true, callback = do_read })
 			end
 		end,
 		stop = function(_)
@@ -207,8 +214,11 @@ local function create(opts)
 	}
 end
 
-return setmetatable(udevadm_mod, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(udevadm_mod, {
 	__call = function(_, opts)
 		return create(opts)
 	end,
 })
+
+return udevadm_mod

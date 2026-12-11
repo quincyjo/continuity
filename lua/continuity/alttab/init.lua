@@ -9,7 +9,6 @@
 
 local awful = require("awful")
 local nc = require("continuity.compat.naughty")
-require("themes.qubit.types")
 ---@diagnostic disable-next-line: undefined-global
 local client, tag = client, tag
 
@@ -58,6 +57,7 @@ local client, tag = client, tag
 ---@field private select_key string                         The key to be pressed to navigate the stack.
 ---@field private pull_key   string                         The key to be pressed pull target client into current context.
 ---@field private mod_key    string                         The key to be pressed mod an action.
+---@field private _committing boolean
 ---@field private number_shift_mappings string[]            Mapping of numberrow to shift charaacters for keygrabber bindings on shift.
 local alttab = {
 	stack = {},
@@ -92,6 +92,7 @@ local alttab = {
 --- Build a simple notification-based UI, used when no theme UI is provided.
 ---@return AlttabUI
 local function make_default_ui()
+	---@type CompatNotification?
 	local notif = nil
 	local current_clients = nil
 
@@ -470,7 +471,7 @@ function alttab.switch(dir)
 	alttab.session = { clients = alttab.stack, index = index }
 	alttab.ui.show(alttab.stack, index)
 
-	alttab.grabber = awful.keygrabber({
+	alttab.grabber = awful.keygrabber.run_with_keybindings({
 		stop_key = alttab.held_key,
 		stop_event = "release",
 		stop_callback = close_session,

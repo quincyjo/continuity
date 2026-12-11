@@ -100,6 +100,7 @@ end
 
 DebouncedSubscriptions.MT = {
 	__index = function(self, k)
+		---@type function?
 		local method = methods[k]
 		if method then
 			return method
@@ -122,7 +123,7 @@ function DebouncedSubscriptions.new(debounce, when_empty)
 		_when_empty = when_empty,
 		_flush_cbs = {},
 	}, DebouncedSubscriptions.MT)
-	debounced._timer = gears.timer({
+	debounced._timer = gears.timer.new({
 		timeout = debounce,
 		single_shot = true,
 		callback = function()

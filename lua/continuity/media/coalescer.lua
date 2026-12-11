@@ -41,13 +41,13 @@ function coalescer.new(source_configs)
 			local active = {} -- unified_id -> { backend_id = true }
 			---@type table<string, SourceCapabilities>
 			local source_capabilities = {} -- backend_id -> SourceCapabilities
-			---@type table<string, string>
+			---@type table<string, string?>
 			local position_owner = {} -- unified_id -> backend_id currently subscribed
-			---@type table<string, function>
+			---@type table<string, function?>
 			local position_stop = {} -- unified_id -> stop_fn
 			---@type table<string, function>
 			local position_cb = {} -- unified_id -> cb retained for re-routing
-			---@type table<string, string>
+			---@type table<string, string?>
 			local playback_owner = {} -- unified_id -> backend_id
 
 			local function update_position_owner(unified_id)

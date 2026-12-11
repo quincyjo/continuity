@@ -6,10 +6,12 @@ local Unique = {}
 ---@param observable Observable<T>
 ---@param unique_by fun(observed: T): K
 ---@param strategy? UniqueStrategy
----@return Observable<Group<T>>
+---@return Observable<Group<K, T>>
 function Unique.new(observable, unique_by, strategy)
 	strategy = strategy or Observable.UniqueStrategy.First
+	---@type table<any, any[]?>
 	local groups = {}
+	---@type table<string, any?>
 	local key_for = {}
 
 	local self = Observable({
@@ -99,18 +101,19 @@ function Unique.new(observable, unique_by, strategy)
 			add_to_group(observed, new_key)
 		else
 			local group = groups[new_key]
+			if not group then
+				return
+			end
 			if strategy == Observable.UniqueStrategy.Recent then
-				if group then
-					for i, entry in ipairs(group or {}) do
-						if entry == observed then
-							table.remove(group, i)
-							break
-						end
+				for i, entry in ipairs(group) do
+					if entry == observed then
+						table.remove(group, i)
+						break
 					end
-					group[#group + 1] = observed
-					---@diagnostic disable-next-line: undefined-field
-					self.updates:emit({ id = new_key, value = observed })
 				end
+				group[#group + 1] = observed
+				---@diagnostic disable-next-line: undefined-field
+				self.updates:emit({ id = new_key, value = observed })
 			elseif strategy == Observable.UniqueStrategy.Last and observed.id == group[#group].id then
 				---@diagnostic disable-next-line: undefined-field
 				self.updates:emit({ id = new_key, value = observed })

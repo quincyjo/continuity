@@ -100,15 +100,16 @@ function notification.new(registry, setup_opts)
 	local last_identity = {} -- source_id -> identity string
 	---@type table<string, 0|1>
 	local last_status = {} -- source_id -> 0 (paused) or 1 (playing)
-	---@type table<string, { notif: CompatNotification, opts: MediaNotificationOptions }>
+	---@type table<string, { notif: CompatNotification, opts: MediaNotificationOptions }?>
 	local last_notif = {} -- source_id -> compat notification handle
-	---@type table<string, string>
+	---@type table<string, string?>
 	local current_title = {} -- source_id -> current playing title (set immediately on update)
 	local last_notified_title = {} -- source_id -> title for which we last fired a notification
+	---@type table<string, table?>
 	local pending_dbus = {} -- title -> D-Bus notification parked pending MPRIS confirmation
 
 	-- source_id -> MediaSource reference (kept current; dbus_senders populated async by backend)
-	---@type table<string, MediaSource>
+	---@type table<string, MediaSource?>
 	local tracked_sources = {}
 
 	if intercept_notifications then

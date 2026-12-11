@@ -30,7 +30,7 @@ local gears = require("gears")
 ---@class BacklightBackendCallbacks
 ---@field on_device_added   fun(device: BacklightDeviceInfo)
 ---@field on_device_removed fun(id: string)
----@field on_change         fun(id: string, brightness: number)
+---@field on_change         fun(id: string, brightness: number, raw?: integer)
 
 ---@class BacklightBackend
 ---@field start       fun(self, callbacks: BacklightBackendCallbacks)

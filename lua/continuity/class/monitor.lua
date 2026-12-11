@@ -5,7 +5,6 @@
 ---@class MonitorOptions<T>
 ---@field backend? MonitorBackend<T>
 
----@generic T, O: MonitorOptions<T>
 ---@class Monitor<T, O> : Subscribable<T> Monitors some state periodically. Differs from Subscribable in `state` may be `nil` and `subscribe` fire immediately if the state is known.
 ---@field name  string
 ---@field setup fun(opts?: O)
@@ -26,6 +25,7 @@ local Monitor
 Monitor = class.new("Monitor"):extends(Subscribable)({
 	init = function(inst)
 		inst.state = nil
+		---@type boolean
 		inst._started = false
 		-- We inject onto the monitor to maintain the dot notation from the singleton definition.
 		if not inst.setup then

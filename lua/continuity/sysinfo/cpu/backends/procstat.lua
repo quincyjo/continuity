@@ -3,6 +3,8 @@ local Process = require("continuity.util.process")
 ---@class UprocOptions
 ---@field interval integer Interval for checking proc state, default is 2.
 
+---@class continuity.sysinfo.cpu.backends.procstat
+---@overload fun(opts?: UprocOptions): CpuBackend
 local procstat = {}
 
 ---@param line string
@@ -60,6 +62,7 @@ local ZERO_FIELDS = { user = 0, nice = 0, system = 0, idle = 0, iowait = 0, irq 
 local function create(opts)
 	opts = opts or {}
 	local interval = opts.interval or 2
+	---@type fun(state: CpuState)?
 	local on_update = nil
 	local prev = { cpu = ZERO_FIELDS }
 	local buf = {}
@@ -124,8 +127,11 @@ local function create(opts)
 	}
 end
 
-return setmetatable(procstat, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(procstat, {
 	__call = function(_, opts)
 		return create(opts)
 	end,
 })
+
+return procstat

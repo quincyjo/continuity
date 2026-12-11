@@ -69,6 +69,7 @@ local notification_mod = require("continuity.media.notification")
 
 local _registrar
 local _setup_called = false
+---@type table?
 local _notifications = nil
 
 ---@class continuity.media

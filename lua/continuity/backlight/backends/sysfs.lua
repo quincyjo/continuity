@@ -5,6 +5,8 @@ local Process = require("continuity.util.process")
 ---@class SysfsBacklightOptions
 ---@field interval? integer
 
+---@class continuity.backlight.backends.sysfs
+---@overload fun(opts?: SysfsBacklightOptions): BacklightBackend
 local sysfs = {}
 
 ---@param name string
@@ -54,6 +56,7 @@ end
 local function create(opts)
 	opts = opts or {}
 	local interval = opts.interval or 5
+	---@type BacklightBackendCallbacks?
 	local callbacks = nil
 	local known = {}
 	local buf = {}
@@ -159,16 +162,16 @@ done]],
 
 	---@type table<string, boolean>
 	local adj_in_progress = {}
-	---@type table<string, integer>
+	---@type table<string, integer?>
 	local adj_queued = {}
-	---@type table<string, function>
+	---@type table<string, function?>
 	local adj_cb_queued = {}
 
 	---@type table<string, boolean>
 	local adj_step_in_progress = {}
-	---@type table<string, integer>
+	---@type table<string, integer?>
 	local adj_step_queued = {}
-	---@type table<string, function>
+	---@type table<string, function?>
 	local adj_step_cb_queued = {}
 
 	return {
@@ -289,8 +292,11 @@ done]],
 	}
 end
 
-return setmetatable(sysfs, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(sysfs, {
 	__call = function(_, opts)
 		return create(opts)
 	end,
 })
+
+return sysfs
