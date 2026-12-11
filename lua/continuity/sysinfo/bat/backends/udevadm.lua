@@ -75,7 +75,10 @@ function udevadm_mod._compute_bat_state(raw)
 	end
 
 	local batteries = {}
-	local sum_e_now, sum_e_full, sum_e_design, sum_power = 0, 0, 0, 0
+	local sum_e_now, sum_e_full, sum_e_design = 0, 0, 0
+	---@type number
+	local sum_power = 0
+	---@type BatteryStatus
 	local agg_status = "Unknown"
 	local charge_controlled = false
 
@@ -98,8 +101,8 @@ function udevadm_mod._compute_bat_state(raw)
 		local e_full = to_wh("energy_full", "charge_full")
 		local e_design = to_wh("energy_full_design", "charge_full_design")
 		local power_raw = tonumber(fields.power_now)
-		local power = power_raw and (power_raw / 1e6)
-			or (tonumber(fields.current_now) and voltage > 0 and (tonumber(fields.current_now) * voltage) / 1e12 or 0)
+		local current = tonumber(fields.current_now)
+		local power = power_raw and (power_raw / 1e6) or (current and voltage > 0 and (current * voltage) / 1e12 or 0)
 
 		local perc = tonumber(fields.capacity) or (e_full > 0 and math.floor((e_now / e_full) * 100) or 0)
 		local status = fields.status or "Unknown"

@@ -54,7 +54,8 @@ function mpd._parse_response(raw)
 				state.date = v
 			elseif k == "Track" then
 				-- MPD may return "5/12"; extract only the leading integer.
-				state.track_number = tonumber(v:match("^%d+"))
+				local track = tonumber(v:match("^%d+"))
+				state.track_number = track and math.floor(track)
 			elseif k == "Time" then
 				state.duration = tonumber(v)
 			elseif k == "elapsed" then

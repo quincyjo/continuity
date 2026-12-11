@@ -94,6 +94,7 @@ local function create(opts)
 
 	---@type BacklightBackendCallbacks?
 	local callbacks = nil
+	---@type table<string, { pending?: boolean, kind: BacklightKind, brightness?: number, steps?: integer, raw?: integer }?>
 	local known = {}
 	local buf = {}
 
@@ -154,7 +155,8 @@ done]],
 						if not known[name] then
 							return
 						end
-						local steps = ec == 0 and tonumber(stdout) or nil
+						local steps_num = ec == 0 and tonumber(stdout) or nil
+						local steps = steps_num and math.floor(steps_num)
 						known[name] = { kind = kind, brightness = brightness, steps = steps }
 						if callbacks then
 							callbacks.on_device_added({
@@ -234,11 +236,15 @@ done]],
 						local next_cb = adj_cb_queued[id]
 						adj_queued[id] = nil
 						adj_cb_queued[id] = nil
-						local perc = known[id].brightness + delta
-						perc = perc > 100 and 100 or perc < 0 and 0 or perc
-						known[id].brightness = perc
-						known[id].raw = perc_to_raw(id, perc)
-						cb(perc, known[id].raw)
+						-- The device may have been removed while the adjustment ran.
+						local entry = known[id]
+						if entry and entry.brightness then
+							local perc = entry.brightness + delta
+							perc = perc > 100 and 100 or perc < 0 and 0 or perc
+							entry.brightness = perc
+							entry.raw = perc_to_raw(id, perc)
+							cb(perc, entry.raw)
+						end
 						self:adjust_perc(id, next_adjustment, next_cb)
 					else
 						awful.spawn.easy_async({

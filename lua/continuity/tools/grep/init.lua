@@ -31,7 +31,11 @@ local grep_cmd = require("continuity.tools.grep.backends.grep")
 ---@field line_number integer
 ---@field text        string
 
----@alias GrepCallback       fun(results: GrepResult[], exit_code: integer)
+---@class GrepBackend
+---@field command    string
+---@field build_args fun(opts: GrepOpts): string[]
+
+---@alias GrepCallback      fun(results: GrepResult[], exit_code: integer)
 ---@alias GrepStreamCallback fun(batch: GrepResult[]|nil, exit_code: integer|nil)
 
 -- ─── Backend selection ───────────────────────────────────────────────────────
@@ -105,17 +109,18 @@ end
 ---@return GrepResult|nil
 local function parse_line(line, intern)
 	local raw_path, remainder = line:match("^([^\t]*)\t(.+)$")
-	if not raw_path then
+	if not raw_path or not remainder then
 		return nil
 	end
 	local raw_lnum, text = remainder:match("^(%d+):(.*)$")
-	if not raw_lnum then
+	local line_number = raw_lnum and tonumber(raw_lnum)
+	if not line_number or not text then
 		return nil
 	end
 	intern[raw_path] = intern[raw_path] or raw_path
 	return {
 		filepath = intern[raw_path],
-		line_number = tonumber(raw_lnum),
+		line_number = math.floor(line_number),
 		text = text,
 	}
 end

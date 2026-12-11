@@ -12,7 +12,7 @@ local TYPE_MAP = {
 	socket = "s",
 }
 
----@class FindBackend
+---@class continuity.tools.find.backends.fd : FindBackend
 local fd = {}
 
 fd.command = "fd"

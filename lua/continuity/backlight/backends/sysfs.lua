@@ -96,11 +96,12 @@ done]],
 						if not known[id] then
 							return
 						end
-						local max = tonumber(stdout_max)
-						if not max then
+						local max_num = tonumber(stdout_max)
+						if not max_num then
 							known[id] = nil
 							return
 						end
+						local max = math.floor(max_num)
 						awful.spawn.easy_async(
 							{ "sh", "-c", string.format("test -w '%s'", write_path) },
 							function(_, _, _, exit)
@@ -216,6 +217,7 @@ done]],
 				return
 			end
 			adj_in_progress[id] = true
+			---@type number
 			local new_perc = math.max(0, math.min(100, entry.brightness + delta))
 			local raw = sysfs._perc_to_raw(new_perc, entry.max_brightness)
 			local real_perc = sysfs._raw_to_perc(raw, entry.max_brightness)
@@ -243,7 +245,7 @@ done]],
 			if not entry or entry.pending then
 				return
 			end
-			local raw = math.max(0, math.min(entry.max_brightness, step))
+			local raw = math.floor(math.max(0, math.min(entry.max_brightness, step)))
 			awful.spawn.easy_async(
 				{ "sh", "-c", string.format("echo %d > '/sys/class/backlight/%s/brightness'", raw, id) },
 				function(_, _, _, exitcode)
@@ -269,7 +271,7 @@ done]],
 				return
 			end
 			adj_step_in_progress[id] = true
-			local new_raw = math.max(0, math.min(entry.max_brightness, entry.raw + delta))
+			local new_raw = math.floor(math.max(0, math.min(entry.max_brightness, entry.raw + delta)))
 			awful.spawn.easy_async(
 				{ "sh", "-c", string.format("echo %d > '/sys/class/backlight/%s/brightness'", new_raw, id) },
 				function(_, _, _, exitcode)

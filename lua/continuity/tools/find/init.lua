@@ -24,7 +24,11 @@ local find_cmd = require("continuity.tools.find.backends.find")
 ---@field exec?      string
 ---@field hidden?    boolean
 
----@alias FindCallback       fun(results: string[], exit_code: integer)
+---@class FindBackend
+---@field command    string
+---@field build_args fun(opts: FindOpts): string[]
+
+---@alias FindCallback      fun(results: string[], exit_code: integer)
 ---@alias FindStreamCallback fun(batch: string[]|nil, exit_code: integer|nil)
 
 -- ─── Backend selection ───────────────────────────────────────────────────────

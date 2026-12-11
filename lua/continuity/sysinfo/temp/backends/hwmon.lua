@@ -90,8 +90,8 @@ function hwmon._parse_hwmon_lines(lines, cpu_device, exclude)
 				if filename == "name" then
 					d.dev_name = value
 				else
-					local idx, ftype = filename:match("^temp(%d+)_(.+)$")
-					idx = tonumber(idx)
+					local raw_idx, ftype = filename:match("^temp(%d+)_(.+)$")
+					local idx = tonumber(raw_idx)
 					if idx and ftype then
 						if not d.sensors[idx] then
 							d.sensors[idx] = {}

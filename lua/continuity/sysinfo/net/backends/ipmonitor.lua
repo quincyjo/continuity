@@ -7,7 +7,7 @@ local Process = require("continuity.util.process")
 local ipmonitor_mod = {}
 
 ---@class IpmonitorOptions
----@field interval integer Polling interval in seconds for byte counter reads, default is 2.
+---@field interval? integer Polling interval in seconds for byte counter reads, default is 2.
 
 ---@param line string
 ---@return table|nil  { name, state, carrier, deleted }
@@ -113,7 +113,10 @@ local function create(opts)
 			end
 			local now = os.time()
 			local prev = prev_bytes[s.name]
-			local tx_rate, rx_rate = 0, 0
+			---@type number
+			local tx_rate = 0
+			---@type number
+			local rx_rate = 0
 			if prev then
 				local dt = now - prev.time
 				if dt > 0 then

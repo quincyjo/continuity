@@ -68,6 +68,13 @@ function coalescer.new(source_configs)
 				position_owner[unified_id] = nil
 			end
 
+			---@param backend_id string?
+			---@return PositionCapability?
+			local function position_of(backend_id)
+				local c = backend_id and source_capabilities[backend_id]
+				return c and c.position or nil
+			end
+
 			local function update_playback_owner(unified_id)
 				local cfg = source_config[unified_id]
 				if not cfg then
@@ -91,8 +98,9 @@ function coalescer.new(source_configs)
 					subscribe = function(_, cb)
 						local owner = position_owner[unified_id]
 						position_cb[unified_id] = cb
-						if owner then
-							position_stop[unified_id] = source_capabilities[owner].position.subscribe(owner, cb)
+						local position = position_of(owner)
+						if owner and position then
+							position_stop[unified_id] = position.subscribe(owner, cb)
 						end
 						return function()
 							position_cb[unified_id] = nil
@@ -105,8 +113,9 @@ function coalescer.new(source_configs)
 
 					get = function(_, cb)
 						local owner = position_owner[unified_id]
-						if owner then
-							source_capabilities[owner].position.get(owner, cb)
+						local position = position_of(owner)
+						if owner and position then
+							position.get(owner, cb)
 						else
 							cb(nil)
 						end
@@ -217,11 +226,9 @@ function coalescer.new(source_configs)
 						position_stop[unified_id]()
 						position_stop[unified_id] = nil
 					end
-					if new_pos_owner then
-						position_stop[unified_id] = source_capabilities[new_pos_owner].position.subscribe(
-							new_pos_owner,
-							position_cb[unified_id]
-						)
+					local new_position = position_of(new_pos_owner)
+					if new_pos_owner and new_position then
+						position_stop[unified_id] = new_position.subscribe(new_pos_owner, position_cb[unified_id])
 					end
 				end
 			end
@@ -262,11 +269,9 @@ function coalescer.new(source_configs)
 						position_stop[unified_id]()
 						position_stop[unified_id] = nil
 					end
-					if new_pos_owner then
-						position_stop[unified_id] = source_capabilities[new_pos_owner].position.subscribe(
-							new_pos_owner,
-							position_cb[unified_id]
-						)
+					local new_position = position_of(new_pos_owner)
+					if new_pos_owner and new_position then
+						position_stop[unified_id] = new_position.subscribe(new_pos_owner, position_cb[unified_id])
 					end
 				end
 

@@ -24,6 +24,8 @@ function ObservableTransformation.new(origin, transformation, binding)
 		binding.on_removal(event.id)
 	end))
 
+	-- Anchors the weak subscriptions to the transformation's lifetime.
+	---@diagnostic disable-next-line: inject-field
 	transformation._scope = scope
 
 	return transformation

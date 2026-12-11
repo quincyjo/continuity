@@ -40,7 +40,7 @@ local function derive_port_type(port_name)
 end
 
 ---@param device_name string?
----@return string?
+---@return "analog"|"bluetooth"|"hdmi"|"usb"|nil
 local function derive_connection(device_name)
 	if not device_name then
 		return nil
@@ -143,7 +143,7 @@ local function parse_volume_mute(stdout)
 	if not level or not mute_str then
 		return nil, nil
 	end
-	return level, mute_str == "yes"
+	return math.floor(level), mute_str == "yes"
 end
 
 -- ----------------------------------------------------------------------------
@@ -182,7 +182,7 @@ local function parse_device_block(block, default_name)
 	local port = block:match("\tActive Port: ([^\n]+)")
 	return {
 		state = {
-			level = level or 0,
+			level = level and math.floor(level) or 0,
 			muted = muted or false,
 			port = port,
 			port_type = port and derive_port_type(port) or nil,
@@ -216,7 +216,7 @@ local function parse_all_devices_text(stdout)
 
 	while true do
 		local header_start, header_end, captured_idx = list:find("%u%l+ #(%d+)\n", pos)
-		if not header_start then
+		if not header_start or not header_end then
 			break
 		end
 		if idx_str and block_start then
@@ -289,10 +289,10 @@ local function parse_sink_input_block(block)
 	local role = block:match('\tmedia%.role = "([^"]+)"')
 	local binary = block:match('\tapplication%.process%.binary = "([^"]+)"')
 	return {
-		level = level or 0,
+		level = level and math.floor(level) or 0,
 		muted = muted,
 		corked = corked,
-		sink = sink,
+		sink = sink and math.floor(sink),
 		name = name,
 	}, {
 		app_name = app_name,
@@ -350,7 +350,8 @@ local function volume_level_json(vol)
 	if not ch then
 		return 0
 	end
-	return tonumber(ch.value_percent:match("(%d+)%%")) or 0
+	local level = tonumber(ch.value_percent:match("(%d+)%%"))
+	return level and math.floor(level) or 0
 end
 
 ---@param default_name string
@@ -1060,6 +1061,10 @@ local function create()
 			end
 		end)
 	end
+
+	-- Both device APIs are complete from here on.
+	---@cast sink_api SinkApi
+	---@cast source_api SourceApi
 
 	local function after_set_input(id, cb)
 		awful.spawn.easy_async(INPUT_CMD, function(stdout, _, _, exitcode)

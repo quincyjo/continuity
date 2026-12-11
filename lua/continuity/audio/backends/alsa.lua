@@ -17,7 +17,7 @@ local function parse_channel(stdout)
 	if not level or not status then
 		return nil, nil
 	end
-	return level, status == "off"
+	return math.floor(level), status == "off"
 end
 
 -- ----------------------------------------------------------------------------

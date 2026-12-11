@@ -39,22 +39,25 @@ function M.by_app_name(app_name, cb)
 			cb(nil)
 			return
 		end
+		---@param index integer
 		local function try_file(index)
-			if index > #results then
+			local result = results[index]
+			if not result then
 				app_name_cache[app_name] = false
 				cb(nil)
 				return
 			end
 			grep({
 				pattern = "^Icon=",
-				path = { results[index].filepath },
+				path = { result.filepath },
 				follow_links = true,
 			}, function(icon_results, _)
-				if not icon_results or #icon_results == 0 then
+				local first = icon_results and icon_results[1]
+				if not first then
 					try_file(index + 1)
 					return
 				end
-				local icon_name = icon_results[1].text:match("^Icon=(.+)$")
+				local icon_name = first.text:match("^Icon=(.+)$")
 				local icon_path = icon_name and menubar_utils.lookup_icon(icon_name) or nil
 				app_name_cache[app_name] = icon_name or false
 				cb(icon_path)
@@ -93,11 +96,12 @@ function M.by_desktop_entry(desktop_entry, cb)
 			path = { desktop_file },
 			follow_links = true,
 		}, function(icon_results, _)
-			if not icon_results or #icon_results == 0 then
+			local first = icon_results and icon_results[1]
+			if not first then
 				cb(nil)
 				return
 			end
-			local icon_name = icon_results[1].text:match("^Icon=(.+)$")
+			local icon_name = first.text:match("^Icon=(.+)$")
 			local icon_path = icon_name and menubar_utils.lookup_icon(icon_name) or nil
 			desktop_entry_cache[desktop_entry] = icon_name or false
 			cb(icon_path)

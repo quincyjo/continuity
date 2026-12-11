@@ -6,7 +6,7 @@
 --   --line-number    include line numbers in output
 --   --null           NUL byte after filepath for unambiguous parsing
 
----@class GrepBackend
+---@class continuity.tools.grep.backends.rg : GrepBackend
 local rg = {}
 
 rg.command = "rg"

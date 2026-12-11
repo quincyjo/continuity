@@ -246,7 +246,7 @@ end
 ---@param f fun(c: table, tag: table)
 local function do_client_tag(f, tag_index)
 	local s = alttab.session
-	local c = s and alttab.session.clients[s.index]
+	local c = s and s.clients[s.index]
 	if not s or not c then
 		return
 	end
@@ -295,8 +295,9 @@ local function normalize_key(key)
 		return " "
 	end
 	local number_code = key:match("^#(%d+)$")
-	if number_code then
-		return tostring(tonumber(number_code) - 9)
+	local code = number_code and tonumber(number_code)
+	if code then
+		return tostring(code - 9)
 	end
 	return key
 end
@@ -471,13 +472,14 @@ function alttab.switch(dir)
 	alttab.session = { clients = alttab.stack, index = index }
 	alttab.ui.show(alttab.stack, index)
 
-	alttab.grabber = awful.keygrabber.run_with_keybindings({
+	local grabber = awful.keygrabber.run_with_keybindings({
 		stop_key = alttab.held_key,
 		stop_event = "release",
 		stop_callback = close_session,
 		keybindings = alttab.keybinds,
 	})
-	alttab.grabber:start()
+	alttab.grabber = grabber
+	grabber:start()
 end
 
 return alttab

@@ -70,8 +70,8 @@ local Audio = {}
 ---@field description string?
 
 ---@class AudioBackendOpts
----@field on_sink   fun(id: string, state: AudioState, meta: AudioDeviceMeta)
----@field on_source fun(id: string, state: AudioState, meta: AudioDeviceMeta)
+---@field on_sink?   fun(id: string, state: AudioState, meta: AudioDeviceMeta)
+---@field on_source? fun(id: string, state: AudioState, meta: AudioDeviceMeta)
 ---@field inputs    InputHandles?
 ---@field sinks     DeviceHandles?
 ---@field sources   DeviceHandles?

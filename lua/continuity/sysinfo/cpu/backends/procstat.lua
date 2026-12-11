@@ -1,7 +1,7 @@
 local Process = require("continuity.util.process")
 
 ---@class UprocOptions
----@field interval integer Interval for checking proc state, default is 2.
+---@field interval? integer Interval for checking proc state, default is 2.
 
 ---@class continuity.sysinfo.cpu.backends.procstat
 ---@overload fun(opts?: UprocOptions): CpuBackend
@@ -11,7 +11,7 @@ local procstat = {}
 ---@return string|nil, table|nil
 function procstat._parse_stat_line(line)
 	local name, rest = line:match("^(cpu%d*) +(.*)")
-	if not name then
+	if not name or not rest then
 		return nil, nil
 	end
 	local f = {}
