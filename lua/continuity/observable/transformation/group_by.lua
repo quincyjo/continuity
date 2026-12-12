@@ -17,13 +17,13 @@ local GroupBy = {}
 ---@param group_by fun(observed: T): K
 ---@return Observable<Group<K, T>>
 function GroupBy.new(observable, group_by)
-	---@type ObservableInternal<Group<`K`, `T`>, `T`[]>
+	---@type ObservableInternal<Group<any, any>, any[]>
 	local self = Observable({})
-	---@type table<string, `K`>
+	---@type table<string, any>
 	local group_for = {}
 
 	---@param id string
-	---@param key `K`
+	---@param key any
 	local function remove_from_group(id, key)
 		group_for[id] = nil
 		local group = self.items[key]

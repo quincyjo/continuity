@@ -1,7 +1,7 @@
 ---@class Emitter<T>     A generic stream of events that can be subscribed to.
 ---@field subscribe      fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun()
 ---@field weak_subscribe fun(self, cb: fun(state: T), opts?: SubscriptionOpts): fun()
----@field map            fun(self, map: fun(state: T): `S`): Emitter<`S`>
+---@field map            fun<S>(self, map: fun(state: T): S): Emitter<S>
 
 ---@class EmitterInternal<T> : Emitter<T>
 ---@field emit  fun(self, ...: T)
@@ -12,8 +12,11 @@
 local class = require("continuity.class")
 local Subscriptions = require("continuity.util.subscriptions")
 
----@type CombinableClass<EmitterInternal>
+---@class EmitterClass : CombinableClass<EmitterInternal<any>>
+---@field new fun<T>(inst?: table): EmitterInternal<T>
+---@overload fun<T>(inst?: table): EmitterInternal<T>
 local Emitter
+
 Emitter = class.new("Emitter")({
 	init = function(inst)
 		inst._subs = Subscriptions()
@@ -35,7 +38,7 @@ Emitter = class.new("Emitter")({
 			self._subs:flush(cb)
 		end,
 		map = function(self, f)
-			local mapped = class.of(self).new({})
+			local mapped = (class.of(self) or Emitter).new({})
 			mapped._binding = self:weak_subscribe(function(event)
 				mapped:emit(f(event))
 			end)
@@ -44,4 +47,5 @@ Emitter = class.new("Emitter")({
 	},
 })
 
+---@cast Emitter EmitterClass
 return Emitter

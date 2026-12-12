@@ -9,7 +9,9 @@
 local class = require("continuity.class")
 local Subscribable = require("continuity.class.subscribable")
 
----@type CombinableClass<ReadyAwareInternal>
+---@class ReadyAwareClass : CombinableClass<ReadyAwareInternal<any>>
+---@field new fun<T>(inst?: { state?: T }): ReadyAwareInternal<T>
+---@overload fun<T>(inst?: { state?: T }): ReadyAwareInternal<T>
 local ReadyAware = class.new("ReadyAware"):extends(Subscribable)({
 	init = function(inst)
 		inst._ready = false

@@ -1,10 +1,11 @@
 ---@class CombinableClass<T>
+---@overload fun(inst?: table): T
 ---@field name     string
 ---@field init     fun(inst?: table): table
 ---@field teardown fun(inst: table)
 ---@field new      fun(inst?: table): T
----@field private _methods table<string, function>
----@field private _getters table<string, function>
+---@field package _methods table<string, function>
+---@field package _getters table<string, function>
 
 ---@class ClassSpec<T>
 ---@field methods?  table<string, fun(self: T, ...): any>
@@ -13,17 +14,18 @@
 ---@field teardown? fun(inst: table)
 
 ---@class ClassBuilder
----@field extends fun(self: ClassBuilder, base: CombinableClass): ClassBuilder
----@field with    fun(self: ClassBuilder, mixin: CombinableClass): ClassBuilder
----@overload      fun(spec?: ClassSpec<`T`>): CombinableClass<`T`>
+---@field extends fun(self: ClassBuilder, base: CombinableClass<any>): ClassBuilder
+---@field with    fun(self: ClassBuilder, mixin: CombinableClass<any>): ClassBuilder
+---@overload      fun<T>(spec?: ClassSpec<T>): CombinableClass<T>
 
 ---@class Class
----@field controllable CombinableClass<Controllable>
----@field monitor      CombinableClass<Monitor>
----@field readyaware   CombinableClass<ReadyAware>
----@field removable    CombinableClass<Removable>
----@field subscribable CombinableClass<Subscribable>
----@field of           fun(inst: table): CombinableClass?
+---@field controllable ControllableClass
+---@field monitor      MonitorClass
+---@field readyaware   ReadyAwareClass
+---@field removable    RemovableClass
+---@field subscribable SubscribableClass
+---@field of           fun(inst: table): CombinableClass<any>?
+---@field teardown     fun(inst: table)
 local Class = setmetatable({}, {
 	__index = function(self, k)
 		local mod = require("continuity.class." .. k)
@@ -33,12 +35,11 @@ local Class = setmetatable({}, {
 })
 
 ---@generic T
----@param chain { op: string, cls: CombinableClass }[]
+---@param chain { op: string, cls: CombinableClass<any> }[]
 ---@param name  string
 ---@param spec  ClassSpec<T>
 ---@return CombinableClass<T>
 local function finalize(chain, name, spec)
-	---@diagnostic disable: invisible
 	local own_methods = spec and spec.methods or {}
 	local own_getters = spec and spec.getters or {}
 	local own_init = spec and spec.init
@@ -64,11 +65,9 @@ local function finalize(chain, name, spec)
 					methods[k] = v
 				end
 			end
-			if cls._getters then
-				for k, v in pairs(cls._getters) do
-					if getters[k] == nil then
-						getters[k] = v
-					end
+			for k, v in pairs(cls._getters) do
+				if getters[k] == nil then
+					getters[k] = v
 				end
 			end
 		elseif entry.op == "with" then
@@ -76,11 +75,9 @@ local function finalize(chain, name, spec)
 				assert(methods[k] == nil, "class extension conflict: " .. tostring(k))
 				methods[k] = v
 			end
-			if cls._getters then
-				for k, v in pairs(cls._getters) do
-					assert(getters[k] == nil, "class extension getter conflict: " .. tostring(k))
-					getters[k] = v
-				end
+			for k, v in pairs(cls._getters) do
+				assert(getters[k] == nil, "class extension getter conflict: " .. tostring(k))
+				getters[k] = v
 			end
 		end
 		base_inits[#base_inits + 1] = cls.init
@@ -172,15 +169,25 @@ end
 
 --- Resolves the finalized class table for an instance, if it has one.
 ---@param inst table
----@return CombinableClass?
+---@return CombinableClass<any>?
 function Class.of(inst)
 	return inst._class
 end
 
+--- Tears an instance down through its class's full teardown chain. Does nothing for a value that was not built by
+--- the class system.
+---@param inst table
+function Class.teardown(inst)
+	local cls = Class.of(inst)
+	if cls then
+		cls.teardown(inst)
+	end
+end
+
 --- Pure composition from existing classes. All args are treated as mixins (no conflicts allowed).
 ---@param name string
----@param ... CombinableClass
----@return CombinableClass
+---@param ... CombinableClass<any>
+---@return CombinableClass<any>
 function Class.union(name, ...)
 	local args = { ... }
 	local builder = Class.new(name)

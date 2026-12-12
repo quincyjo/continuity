@@ -48,6 +48,8 @@
 ---@field on_playback_action fun(cb: fun(source: MediaSource, action: PlaybackAction)): fun()
 ---@field PlaybackAction     table<string, PlaybackAction>
 
+---@class RegistryInternal : Registry, ObservableInternal<MediaSource, MediaState>
+
 local Controllable = require("continuity.class.controllable")
 local Observable = require("continuity.observable")
 local Removable = require("continuity.class.removable")
@@ -57,7 +59,7 @@ local class = require("continuity.class")
 local MediaSource = class.new("MediaSource"):with(Subscribable):with(Removable):with(Controllable)({
 	teardown = function(inst)
 		if inst.position then
-			class.of(inst.position).teardown(inst.position)
+			class.teardown(inst.position)
 		end
 	end,
 	methods = {
@@ -125,6 +127,7 @@ function registry.new()
 		return true -- single key "position"
 	end
 
+	---@type RegistryInternal
 	local r = Observable({
 		PlaybackAction = registry.PlaybackAction,
 		---@param cb fun(source: MediaSource, action: PlaybackAction)

@@ -17,9 +17,10 @@ local Emitter = require("continuity.class.emitter")
 local Subscriptions = require("continuity.util.subscriptions")
 local Scope = require("continuity.util.scope")
 
----@type CombinableClass<KeyedEmitterInternal>
-local KeyedEmitter
-KeyedEmitter = class.new("KeyedEmitter"):extends(Emitter)({
+---@class KeyedEmitterClass : CombinableClass<KeyedEmitterInternal<any, any>>
+---@field new fun<K, V>(inst?: KeyedEmitterOpts): KeyedEmitterInternal<K, V>
+---@overload fun<K, V>(inst?: KeyedEmitterOpts): KeyedEmitterInternal<K, V>
+local KeyedEmitter = class.new("KeyedEmitter"):extends(Emitter)({
 	init = function(inst)
 		inst._pools = {}
 		inst._strong_subs = {}

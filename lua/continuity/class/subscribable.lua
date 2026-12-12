@@ -1,16 +1,17 @@
 ---@class Subscribable<T> : Emitter<T> A stateful resource which emits events
 ---when its state changes.
 ---@field state T
----@field map   fun(self, map: fun(state: T): `S`): Subscribable<`S`>
+---@field map   fun<S>(self, map: fun(state: T): S): Subscribable<S>
 
 ---@class SubscribableInternal<T> : Subscribable<T>, EmitterInternal<T>
 
 local class = require("continuity.class")
 local Emitter = require("continuity.class.emitter")
 
----@type CombinableClass<SubscribableInternal>
-local Subscribable
-Subscribable = class.new("Subscribable"):extends(Emitter)({
+---@class SubscribableClass : CombinableClass<SubscribableInternal<any>>
+---@field new fun<T>(inst?: { state?: T }): SubscribableInternal<T>
+---@overload fun<T>(inst?: { state?: T }): SubscribableInternal<T>
+local Subscribable = class.new("Subscribable"):extends(Emitter)({
 	methods = {
 		emit = function(self, state)
 			self.state = state

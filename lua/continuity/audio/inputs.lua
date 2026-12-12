@@ -29,6 +29,8 @@
 
 ---@class InputCollection : Observable<SinkInputHandle>
 
+---@class InputCollectionInternal : InputCollection, ObservableInternal<SinkInputHandle, SinkInputState>
+
 local Observable = require("continuity.observable")
 local Subscribable = require("continuity.class.subscribable")
 local Controllable = require("continuity.class.controllable")
@@ -48,7 +50,7 @@ function inputs.new()
 		},
 	})
 
-	---@type ObservableInternal<SinkInputHandle, SinkInputState>
+	---@type InputCollectionInternal
 	local observable = Observable()
 
 	local handles = {}

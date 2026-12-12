@@ -1,5 +1,4 @@
----@generic T: Subscribable, Removable
----@class Observable<T>
+---@class Observable<T> A keyed collection of items. T is Subscribable and Removable.
 ---@field additions       KeyedEmitter<string, T> Fires a KeyedEvent (`.id`, `.value` the item) when an item is added,
 ---at most once per `id` lifespan. If `id` is removed and then added again, a separate event will be observed. If the
 ---item is removed before a subscriber's debounce has elapsed, no event will be observed for that item.
@@ -15,14 +14,13 @@
 ---@field weak_on_removed fun(self: Observable<T>, cb: fun(id: string)): fun() Deprecated; use `self.removals:weak_subscribe`.
 ---@field all             fun(self: Observable<T>): T[]
 ---@field get             fun(self: Observable<T>, id: string): T|nil
----@field group_by        fun(self: Observable<T>, group_by: fun(observed: T): `K`): Observable<Group<`K`, T>>
----@field unique          fun(self: Observable<T>, unique_by: fun(observed: T): `K`, strategy: nil|UniqueStrategy): Observable<T>
----@field map             fun(self: Observable<T>, mapper: fun(observed: T): `S`): Observable<`S`>
----@field flatmap         fun(self: Observable<T>, mapper: fun(observed: T): `S`[]): Observable<`S`>
+---@field group_by        fun<K>(self: Observable<T>, group_by: fun(observed: T): K): Observable<Group<K, T>>
+---@field unique          fun<K>(self: Observable<T>, unique_by: fun(observed: T): K, strategy: nil|UniqueStrategy): Observable<T>
+---@field map             fun<S>(self: Observable<T>, mapper: fun(observed: T): S): Observable<S>
+---@field flatmap         fun<S>(self: Observable<T>, mapper: fun(observed: T): S[]): Observable<S>
 ---@field filter          fun(self: Observable<T>, predicate: fun(observed: T): boolean): Observable<T>
 
----@generic S, T: Subscribable<S>, Removable
----@class ObservableInternal<T, S> : Observable<T>
+---@class ObservableInternal<T, S> : Observable<T> T is a Subscribable<S> and Removable; S is its state type.
 ---@field items  table<string, T?>
 ---@field add    fun(self: Observable<T>, item: T): boolean
 ---@field update fun(self: Observable<T>, id: string, state: S): boolean
@@ -32,8 +30,8 @@ local class = require("continuity.class")
 local KeyedEmitter = require("continuity.class.keyed_emitter")
 
 ---@class ObservableClass
----@generic T, S
----@overload fun(inst?: table): ObservableInternal<T, S>
+---@field new fun<T, S>(inst?: table): ObservableInternal<T, S>
+---@overload fun<T, S>(inst?: table): ObservableInternal<T, S>
 local Observable = {}
 
 ---@enum UniqueStrategy
@@ -114,7 +112,7 @@ Observable.MT = {
 			self.additions:clear(id)
 			self.updates:clear(id)
 			self.removals:clear(id)
-			class.of(item).teardown(item)
+			class.teardown(item)
 			self.items[id] = nil
 			self.removals:emit({ id = id, value = nil })
 			return item

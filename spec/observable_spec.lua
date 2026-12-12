@@ -118,6 +118,17 @@ describe("Observable", function()
 				assert.same({ "a" }, torn_down)
 			end)
 
+			it("removes an item that was not built by the class system", function()
+				obs:add({ id = "plain" })
+				local received
+				obs.removals:subscribe(function(event)
+					received = event.id
+				end)
+				obs:remove("plain")
+				assert.is_nil(obs:get("plain"))
+				assert.equals("plain", received)
+			end)
+
 			it("fires removals with the id", function()
 				local item = make_item("a")
 				obs:add(item)

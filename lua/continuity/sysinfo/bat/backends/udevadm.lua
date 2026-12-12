@@ -147,6 +147,7 @@ function udevadm_mod._compute_bat_state(raw)
 		energy_full = sum_e_full,
 		energy_design = sum_e_design,
 		power_now = sum_power,
+		power_average = 0, -- Placeholder: the bat monitor replaces it with its smoothed average before emitting.
 		capacity = capacity,
 		charge_controlled = charge_controlled,
 		batteries = batteries,

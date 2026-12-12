@@ -41,7 +41,7 @@ function Unique.new(observable, unique_by, strategy)
 	})
 
 	---@param id string
-	---@param key `K`
+	---@param key any
 	local function remove_from_group(id, key)
 		key_for[id] = nil
 		local group = groups[key]

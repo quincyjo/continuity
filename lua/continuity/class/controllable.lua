@@ -10,13 +10,15 @@
 local class = require("continuity.class")
 local Emitter = require("continuity.class.emitter")
 
----@type CombinableClass<ControllableInternal>
+---@class ControllableClass : CombinableClass<ControllableInternal<any>>
+---@field new fun<T>(inst?: table): ControllableInternal<T>
+---@overload fun<T>(inst?: table): ControllableInternal<T>
 local Controllable = class.new("Controllable")({
 	init = function(inst)
 		inst.actions = Emitter()
 	end,
 	teardown = function(inst)
-		class.of(inst.actions).teardown(inst.actions)
+		class.teardown(inst.actions)
 	end,
 	methods = {
 		on_control = function(self, cb, opts)

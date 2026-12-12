@@ -7,9 +7,10 @@
 local class = require("continuity.class")
 local Emitter = require("continuity.class.emitter")
 
----@type CombinableClass<Removable>
-local Removable
-Removable = class.new("Removable")({
+---@class RemovableClass : CombinableClass<Removable>
+---@field new fun(inst?: table): Removable
+---@overload fun(inst?: table): Removable
+local Removable = class.new("Removable")({
 	init = function(inst)
 		inst.removal = Emitter()
 	end,
