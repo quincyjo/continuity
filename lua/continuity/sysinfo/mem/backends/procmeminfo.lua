@@ -3,6 +3,8 @@ local Process = require("continuity.util.process")
 ---@class ProcMemInfoOptions
 ---@field interval? integer Integer for memory polling, default is 5.
 
+---@class continuity.sysinfo.mem.backends.procmeminfo
+---@overload fun(opts?: ProcMemInfoOptions): MemBackend
 local procmeminfo = {}
 
 local MiB = function(kb)
@@ -45,6 +47,7 @@ end
 local function create(opts)
 	opts = opts or {}
 	local interval = opts.interval or 5
+	---@type fun(state: MemState)?
 	local on_update = nil
 	local buf = {}
 
@@ -83,8 +86,11 @@ local function create(opts)
 	}
 end
 
-return setmetatable(procmeminfo, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(procmeminfo, {
 	__call = function(_, opts)
 		return create(opts)
 	end,
 })
+
+return procmeminfo

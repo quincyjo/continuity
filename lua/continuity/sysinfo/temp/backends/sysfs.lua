@@ -8,12 +8,15 @@ local Process = require("continuity.util.process")
 local MIN_TEMP = -40
 local MAX_TEMP = 200
 
+---@type table<string, true?>
 local CPU_LABELS = {
 	x86_pkg_temp = true,
 	["cpu-thermal"] = true,
 	["soc-thermal"] = true,
 }
 
+---@class continuity.sysinfo.temp.backends.sysfs
+---@overload fun(opts?: SysfsOptions): TempBackend
 local sysfs = {}
 
 ---@param t number|nil  Degrees Celsius
@@ -22,7 +25,7 @@ local function valid_temp(t)
 	return t ~= nil and t >= MIN_TEMP and t <= MAX_TEMP
 end
 
----@param zones_list table<string, table>  Raw zone data keyed by zone path
+---@param zones_list TempDevice[]
 ---@param cpu_device? string
 ---@return TempDevice|nil
 local function select_cpu(zones_list, cpu_device)
@@ -80,8 +83,8 @@ function sysfs._parse_sysfs_lines(lines, cpu_device, exclude)
 				elseif filename == "type" then
 					z.zone_type = value
 				else
-					local idx, ftype = filename:match("^trip_point_(%d+)_(.+)$")
-					idx = tonumber(idx)
+					local raw_idx, ftype = filename:match("^trip_point_(%d+)_(.+)$")
+					local idx = tonumber(raw_idx)
 					if idx and ftype then
 						if ftype == "type" then
 							z.trip_types[idx] = value
@@ -151,6 +154,7 @@ local function create(opts)
 	local interval = opts.interval or 5
 	local cpu_device = opts.cpu_device
 	local exclude = opts.exclude
+	---@type fun(state: TempState)?
 	local on_update = nil
 	local buf = {}
 
@@ -194,8 +198,11 @@ local function create(opts)
 	}
 end
 
-return setmetatable(sysfs, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(sysfs, {
 	__call = function(_, opts)
 		return create(opts)
 	end,
 })
+
+return sysfs

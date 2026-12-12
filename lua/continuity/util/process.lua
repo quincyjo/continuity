@@ -29,6 +29,8 @@
 local gears = require("gears")
 local awful = require("awful")
 
+---@class continuity.util.process
+---@overload fun(opts: ProcessOpts): Process
 local Process = {}
 
 local ProcessMT = {
@@ -38,6 +40,7 @@ local ProcessMT = {
 				return
 			end
 			local stderr = {}
+			---@type boolean
 			self._private.stopped = false
 			self._private.pid = awful.spawn.with_line_callback(self._private.interval and {
 				"sh",
@@ -79,7 +82,7 @@ local ProcessMT = {
 								table.concat(stderr, "\n")
 							)
 						)
-						gears.timer({
+						gears.timer.new({
 							timeout = self._private.retry_delay,
 							autostart = true,
 							single_shot = true,
@@ -112,6 +115,7 @@ function Process.new(opts)
 			interval = opts.interval,
 			retry_delay = opts.retry_delay or 10,
 			exit = opts.exit,
+			---@type string|nil
 			pid = nil,
 			stopped = true,
 		},
@@ -132,11 +136,15 @@ function Process.new(opts)
 			proc:stop()
 		end
 	end)
+	---@cast proc Process
 	return proc
 end
 
-return setmetatable(Process, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(Process, {
 	__call = function(_, opts)
 		return Process.new(opts)
 	end,
 })
+
+return Process

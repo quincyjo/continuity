@@ -1,10 +1,10 @@
----@generic T : AudioHandle
 ---@class DeviceCollection<T> : Observable<T>
 
 ---@class DeviceHandles
 ---@field add    fun(id: string, state: AudioState, meta: { name: string?, description: string? }?)
 ---@field update fun(id: string, state: AudioState)
 ---@field remove fun(id: string)
+---@field patch  fun(id: string, partial: table): AudioState?, AudioDeviceMeta?
 
 local devices = {}
 
@@ -14,6 +14,9 @@ local Subscribable = require("continuity.class.subscribable")
 local Removable = require("continuity.class.removable")
 local class = require("continuity.class")
 
+--- Create an pre instantiated Observable and returns it along with a bind
+--- function to pair it with a specific runtime backend, returning the device
+--- handles.
 ---@generic T : AudioHandle
 ---@return DeviceCollection<T>, fun(api_sub: SinkApi|SourceApi): DeviceHandles
 function devices.new()
@@ -62,22 +65,21 @@ function devices.new()
 	local device_handles = {}
 
 	function device_handles.add(id, initial_state, meta)
-		if observable:get(id) then
-			local handle = observable:get(id)
+		local handle = observable:get(id)
+		if handle then
 			if meta then
 				handle.name = meta.name
 				handle.description = meta.description
 			end
 			device_handles.update(id, initial_state or {})
-			return
+		else
+			observable:add(AudioDevice({
+				id = id,
+				name = meta and meta.name,
+				description = meta and meta.description,
+				state = initial_state or { level = 0, muted = false },
+			}))
 		end
-		local handle = AudioDevice({
-			id = id,
-			name = meta and meta.name,
-			description = meta and meta.description,
-			state = initial_state or { level = 0, muted = false },
-		})
-		observable:add(handle)
 	end
 
 	function device_handles.update(id, new_state)
@@ -91,10 +93,7 @@ function devices.new()
 	end
 
 	function device_handles.remove(id)
-		local removed = observable:remove(id)
-		if removed then
-			Controllable.init(removed)
-		end
+		observable:remove(id)
 	end
 
 	function device_handles.patch(id, partial)

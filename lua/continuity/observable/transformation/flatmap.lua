@@ -14,7 +14,7 @@ local Flatmap = {}
 ---@return Observable<S>
 function Flatmap.new(observable, mapper)
 	local self = Observable({})
-	---@type table<string, string[]>
+	---@type table<string, table<string, true>?>
 	local ids_map = {}
 
 	local function wrap(item)

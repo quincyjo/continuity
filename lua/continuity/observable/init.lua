@@ -23,7 +23,7 @@
 
 ---@generic S, T: Subscribable<S>, Removable
 ---@class ObservableInternal<T, S> : Observable<T>
----@field items  table<string, T>
+---@field items  table<string, T?>
 ---@field add    fun(self: Observable<T>, item: T): boolean
 ---@field update fun(self: Observable<T>, id: string, state: S): boolean
 ---@field remove fun(self: Observable<T>, id: string): T|nil

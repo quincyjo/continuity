@@ -3,6 +3,8 @@ local Process = require("continuity.util.process")
 local json = require("continuity.util.json")
 local app_icon = require("continuity.util.app_icon")
 
+---@class continuity.audio.backends.pulse
+---@overload fun(): AudioBackend
 local Pulse = {}
 
 -- ----------------------------------------------------------------------------
@@ -10,7 +12,7 @@ local Pulse = {}
 -- ----------------------------------------------------------------------------
 
 ---@param port_name string?
----@return string?
+---@return AudioPortType?
 local function derive_port_type(port_name)
 	if not port_name then
 		return nil
@@ -38,7 +40,7 @@ local function derive_port_type(port_name)
 end
 
 ---@param device_name string?
----@return string?
+---@return "analog"|"bluetooth"|"hdmi"|"usb"|nil
 local function derive_connection(device_name)
 	if not device_name then
 		return nil
@@ -65,13 +67,22 @@ end
 -- Parse ports
 -- ----------------------------------------------------------------------------
 
----@param avail_str string  Raw availability string from pactl
+---@param avail_str string?  Raw availability string from pactl
 ---@return "available"|"not available"|"unknown"
 local function normalize_availability(avail_str)
-	if avail_str:match("^availability ") then
-		return avail_str:sub(14)
+	if not avail_str then
+		return "unknown"
 	end
-	return avail_str
+	if avail_str:match("^availability ") then
+		avail_str = avail_str:sub(14)
+	end
+	if avail_str == "available" then
+		return "available"
+	elseif avail_str == "not available" then
+		return "not available"
+	else
+		return "unknown"
+	end
 end
 
 --- Parses port lines from a device block (text format).
@@ -86,7 +97,7 @@ local function parse_ports_text(block)
 		if name then
 			ports[#ports + 1] = {
 				name = name,
-				description = desc:match("^%s*(.-)%s*$"),
+				description = desc and desc:match("^%s*(.-)%s*$") or nil,
 				type = derive_port_type(name),
 				priority = tonumber(prio),
 				availability = normalize_availability(avail_str),
@@ -132,7 +143,7 @@ local function parse_volume_mute(stdout)
 	if not level or not mute_str then
 		return nil, nil
 	end
-	return level, mute_str == "yes"
+	return math.floor(level), mute_str == "yes"
 end
 
 -- ----------------------------------------------------------------------------
@@ -171,7 +182,7 @@ local function parse_device_block(block, default_name)
 	local port = block:match("\tActive Port: ([^\n]+)")
 	return {
 		state = {
-			level = level or 0,
+			level = level and math.floor(level) or 0,
 			muted = muted or false,
 			port = port,
 			port_type = port and derive_port_type(port) or nil,
@@ -197,15 +208,18 @@ local function parse_all_devices_text(stdout)
 	local list = stdout:sub(sentinel + 5)
 
 	local entries = {}
-	local idx_str, block_start
+	---@type string?
+	local idx_str
+	---@type integer?
+	local block_start
 	local pos = 1
 
 	while true do
 		local header_start, header_end, captured_idx = list:find("%u%l+ #(%d+)\n", pos)
-		if not header_start then
+		if not header_start or not header_end then
 			break
 		end
-		if idx_str then
+		if idx_str and block_start then
 			local parsed = parse_device_block(list:sub(block_start, header_start - 1), default_name)
 			entries[#entries + 1] = { id = idx_str, state = parsed.state, meta = parsed.meta }
 		end
@@ -214,7 +228,7 @@ local function parse_all_devices_text(stdout)
 		pos = header_end + 1
 	end
 
-	if idx_str then
+	if idx_str and block_start then
 		local parsed = parse_device_block(list:sub(block_start), default_name)
 		entries[#entries + 1] = { id = idx_str, state = parsed.state, meta = parsed.meta }
 	end
@@ -275,10 +289,10 @@ local function parse_sink_input_block(block)
 	local role = block:match('\tmedia%.role = "([^"]+)"')
 	local binary = block:match('\tapplication%.process%.binary = "([^"]+)"')
 	return {
-		level = level or 0,
+		level = level and math.floor(level) or 0,
 		muted = muted,
 		corked = corked,
-		sink = sink,
+		sink = sink and math.floor(sink),
 		name = name,
 	}, {
 		app_name = app_name,
@@ -336,7 +350,8 @@ local function volume_level_json(vol)
 	if not ch then
 		return 0
 	end
-	return tonumber(ch.value_percent:match("(%d+)%%")) or 0
+	local level = tonumber(ch.value_percent:match("(%d+)%%"))
+	return level and math.floor(level) or 0
 end
 
 ---@param default_name string
@@ -500,22 +515,36 @@ end
 
 ---@return AudioBackend
 local function create()
+	---@type fun(id: string, state: AudioState, meta: AudioDeviceMeta)?
 	local on_sink = nil
+	---@type fun(id: string, state: AudioState, meta: AudioDeviceMeta)?
 	local on_source = nil
+	---@type { server: integer }
 	local pending = { server = 0 }
+	---@type InputHandles?
 	local input_handles = nil
+	---@type DeviceHandles?
 	local sink_handles = nil
+	---@type DeviceHandles?
 	local source_handles = nil
+	---@type string?
 	local current_default_sink = nil
+	---@type string?
 	local current_default_source = nil
+	---@type string?
 	local current_default_sink_idx = nil
+	---@type string?
 	local current_default_source_idx = nil
 	local pending_sinks = {}
 	local pending_sources = {}
 	local pending_inputs = {}
+	---@type table<string, string?>
 	local sink_name_to_idx = {}
+	---@type table<string, string?>
 	local sink_idx_to_name = {}
+	---@type table<string, string?>
 	local source_name_to_idx = {}
+	---@type table<string, string?>
 	local source_idx_to_name = {}
 
 	---@param id string
@@ -558,7 +587,8 @@ local function create()
 				return
 			end
 			local entries = _parse_all_devices(stdout)
-			local default_state, default_meta = nil, nil
+			---@type { id: string, state: AudioState, meta: AudioDeviceMeta }?
+			local default_entry = nil
 			for _, entry in ipairs(entries) do
 				sink_handles.add(entry.id, entry.state, entry.meta)
 				if entry.meta.name then
@@ -568,12 +598,11 @@ local function create()
 				if entry.state.is_default then
 					current_default_sink = entry.meta.name
 					current_default_sink_idx = entry.id
-					default_state = entry.state
-					default_meta = entry.meta
+					default_entry = entry
 				end
 			end
-			if on_sink and default_state then
-				on_sink(current_default_sink_idx, default_state, default_meta)
+			if on_sink and default_entry then
+				on_sink(default_entry.id, default_entry.state, default_entry.meta)
 			end
 		end)
 	end
@@ -584,7 +613,8 @@ local function create()
 				return
 			end
 			local entries = _parse_all_devices(stdout)
-			local default_state, default_meta = nil, nil
+			---@type { id: string, state: AudioState, meta: AudioDeviceMeta }?
+			local default_entry = nil
 			for _, entry in ipairs(entries) do
 				source_handles.add(entry.id, entry.state, entry.meta)
 				if entry.meta.name then
@@ -594,12 +624,11 @@ local function create()
 				if entry.state.is_default then
 					current_default_source = entry.meta.name
 					current_default_source_idx = entry.id
-					default_state = entry.state
-					default_meta = entry.meta
+					default_entry = entry
 				end
 			end
-			if on_source and default_state then
-				on_source(current_default_source_idx, default_state, default_meta)
+			if on_source and default_entry then
+				on_source(default_entry.id, default_entry.state, default_entry.meta)
 			end
 		end)
 	end
@@ -740,7 +769,7 @@ local function create()
 								sink_handles.patch(current_default_sink_idx, { is_default = false })
 							end
 							local s, meta = sink_handles.patch(new_idx, { is_default = true })
-							if s and on_sink then
+							if s and meta and on_sink then
 								current_default_sink = sink_name
 								current_default_sink_idx = new_idx
 								on_sink(new_idx, s, meta)
@@ -756,7 +785,7 @@ local function create()
 								source_handles.patch(current_default_source_idx, { is_default = false })
 							end
 							local s, meta = source_handles.patch(new_idx, { is_default = true })
-							if s and on_source then
+							if s and meta and on_source then
 								current_default_source = source_name
 								current_default_source_idx = new_idx
 								on_source(new_idx, s, meta)
@@ -961,7 +990,7 @@ local function create()
 					sink_handles.patch(current_default_sink_idx, { is_default = false })
 				end
 				local s, meta = sink_handles.patch(idx, { is_default = true })
-				if s and on_sink then
+				if s and meta and on_sink then
 					current_default_sink = meta.name
 					current_default_sink_idx = idx
 					on_sink(idx, s, meta)
@@ -985,7 +1014,7 @@ local function create()
 					source_handles.patch(current_default_source_idx, { is_default = false })
 				end
 				local s, meta = source_handles.patch(idx, { is_default = true })
-				if s and on_source then
+				if s and meta and on_source then
 					current_default_source = meta.name
 					current_default_source_idx = idx
 					on_source(idx, s, meta)
@@ -1032,6 +1061,10 @@ local function create()
 			end
 		end)
 	end
+
+	-- Both device APIs are complete from here on.
+	---@cast sink_api SinkApi
+	---@cast source_api SourceApi
 
 	local function after_set_input(id, cb)
 		awful.spawn.easy_async(INPUT_CMD, function(stdout, _, _, exitcode)
@@ -1129,8 +1162,11 @@ Pulse._private = {
 	parse_sink_input_by_index_json = parse_sink_input_by_index_json,
 }
 
-return setmetatable(Pulse, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(Pulse, {
 	__call = function(_)
 		return create()
 	end,
 })
+
+return Pulse

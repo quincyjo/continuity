@@ -5,7 +5,7 @@
 --   awful.spawn.easy_async        — no-op by default; replace in spec as needed
 --   awful.spawn.with_line_callback — returns {} by default
 --   gears.debug.print_warning     — no-op by default; replace in spec as needed
---   gears.timer                   — constructor returns a table with start/stop/again;
+--   gears.timer / gears.timer.new — constructor returns a table with start/stop/again;
 --                                    fire() triggers the callback manually (test-only);
 --                                    _created list tracks all instances (reset with
 --                                    require("gears")._created = {} in before_each);
@@ -45,43 +45,49 @@ _gears_mod = {
 			return {}
 		end,
 	},
-	_created = {}, -- all timer instances, appended on each gears.timer() call
-	timer = function(opts)
-		local t = {
-			_opts = opts,
-			again_count = 0,
-			stopped = false,
-			started = opts and opts.autostart or false,
-			start = function(self)
-				self.started = true
-			end,
-			stop = function(self)
-				self.stopped = true
-				self.started = false
-			end,
-			again = function(self)
-				self.again_count = self.again_count + 1
-				self.started = true
-			end,
-			-- test-only: manually trigger the timer callback.
-			-- No-ops if stop() has been called, matching real AwesomeWM semantics.
-			-- A single_shot timer stops itself once it fires, matching real AwesomeWM.
-			fire = function(self)
-				if self.stopped then
-					return
-				end
-				if self._opts and self._opts.single_shot then
-					self.started = false
-				end
-				if self._opts and self._opts.callback then
-					self._opts.callback()
-				end
-			end,
-		}
-		_gears_mod._created[#_gears_mod._created + 1] = t
-		return t
-	end,
+	_created = {}, -- all timer instances, appended on each gears.timer.new() call
 }
+-- Mirrors AwesomeWM: gears.timer is callable and delegates to gears.timer.new.
+local function new_timer(opts)
+	local t = {
+		_opts = opts,
+		again_count = 0,
+		stopped = false,
+		started = opts and opts.autostart or false,
+		start = function(self)
+			self.started = true
+		end,
+		stop = function(self)
+			self.stopped = true
+			self.started = false
+		end,
+		again = function(self)
+			self.again_count = self.again_count + 1
+			self.started = true
+		end,
+		-- test-only: manually trigger the timer callback.
+		-- No-ops if stop() has been called, matching real AwesomeWM semantics.
+		-- A single_shot timer stops itself once it fires, matching real AwesomeWM.
+		fire = function(self)
+			if self.stopped then
+				return
+			end
+			if self._opts and self._opts.single_shot then
+				self.started = false
+			end
+			if self._opts and self._opts.callback then
+				self._opts.callback()
+			end
+		end,
+	}
+	_gears_mod._created[#_gears_mod._created + 1] = t
+	return t
+end
+_gears_mod.timer = setmetatable({ new = new_timer }, {
+	__call = function(_, opts)
+		return new_timer(opts)
+	end,
+})
 package.preload["gears"] = function()
 	return _gears_mod
 end

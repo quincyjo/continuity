@@ -87,6 +87,7 @@ registry.PlaybackAction = {
 function registry.new()
 	local state = {
 		pre_mute_volumes = {}, -- source_id -> volume before muting
+		---@type table<string, SourceCapabilities?>
 		source_capapabilities = {}, -- source_id -> SourceCapabilities
 		on_playback_action_cbs = {},
 	}

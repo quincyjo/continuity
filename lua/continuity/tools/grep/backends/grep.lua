@@ -31,7 +31,7 @@ local TYPE_MAP = {
 	md = "*.md",
 }
 
----@class GrepBackend
+---@class continuity.tools.grep.backends.grep : GrepBackend
 local grep_cmd = {}
 
 grep_cmd.command = "grep"

@@ -11,6 +11,8 @@ local grep = require("continuity.tools.grep")
 ---@class MprisOpts
 ---@field service_name_xdg_lookup? table<string, string> Map of XDG name to service name pattern.
 
+---@class continuity.media.backends.mpris
+---@overload fun(opts?: MprisOpts): Backend
 local mpris = {}
 
 -- Private exports for testability.
@@ -467,21 +469,23 @@ function _private.resolve_app_icon(entry, dirs, cb)
 		follow_links = true,
 		include = "*.desktop",
 	}, function(results, _)
-		if not results or #results == 0 then
+		local first_result = results and results[1]
+		if not first_result then
 			cb(nil)
 			return
 		end
-		local desktop_file = results[1].filepath
+		local desktop_file = first_result.filepath
 		grep({
 			pattern = "^Icon=",
 			path = { desktop_file },
 			follow_links = true,
 		}, function(icon_results, _)
-			if not icon_results or #icon_results == 0 then
+			local first = icon_results and icon_results[1]
+			if not first then
 				cb(nil)
 				return
 			end
-			local icon_name = icon_results[1].text:match("^Icon=(.+)$")
+			local icon_name = first.text:match("^Icon=(.+)$")
 			cb(icon_name and menubar_utils.lookup_icon(icon_name) or nil)
 		end)
 	end)
@@ -493,13 +497,13 @@ end
 local function create_backend(opts)
 	---@type SourceRegistrar
 	local registry
-	---@type table<string, string>
+	---@type table<string, string?>
 	local known_players = {} -- service_name -> source_id
 	---@type table<string, string>
 	local unique_name_map = {} -- unique bus name (:1.xxx) -> service_name
 	---@type table<string, string>
 	local reverse_players = {} -- source_id -> service_name
-	---@type table<string, table>
+	---@type table<string, table?>
 	local position_timers = {} -- source_id -> gears.timer
 	---@type table<string, string>
 	local track_ids = {} -- source_id -> current mpris:trackid
@@ -512,7 +516,7 @@ local function create_backend(opts)
 	--- here if occupied. This queues changes so that add_player has the newest
 	--- state. This is to guard against MPRIS timeouts when the monitor
 	--- outpaces application startup.
-	---@type table<string, {state: MediaState, flags: PlaybackFlags}|true>
+	---@type table<string, ({state: MediaState?, flags: PlaybackFlags?}|true)?>
 	local pending_adds = {}
 
 	local service_name_xdg_lookup = opts and opts.service_name_xdg_lookup or default_service_name_xdg_lookup
@@ -544,15 +548,13 @@ local function create_backend(opts)
 				return
 			end
 			track_ids[source_id] = state.track_id
-			if state or can_flags then
-				if pending_adds[service_name] then
-					pending_adds[service_name] = {
-						state = state,
-						flags = can_flags,
-					}
-				else
-					reg.update(source_id, state or {}, can_flags)
-				end
+			if pending_adds[service_name] then
+				pending_adds[service_name] = {
+					state = state,
+					flags = can_flags,
+				}
+			else
+				reg.update(source_id, state, can_flags)
 			end
 		end)
 	end
@@ -586,16 +588,17 @@ local function create_backend(opts)
 		end
 		table.insert(position_callbacks[source_id], cb)
 		if not position_timers[source_id] then
-			position_timers[source_id] = gears.timer({
+			position_timers[source_id] = gears.timer.new({
 				timeout = 1,
 				autostart = true,
 				callback = function()
 					get_player_property(service_name, "string:Position", function(stdout)
 						if stdout then
-							local micros = stdout:match("int64%s+(%d+)")
+							local raw_micros = stdout:match("int64%s+(%d+)")
+							local micros = raw_micros and tonumber(raw_micros)
 							if micros then
 								for _, f in ipairs(position_callbacks[source_id] or {}) do
-									f(tonumber(micros) / 1000000)
+									f(micros / 1000000)
 								end
 							end
 						end
@@ -618,8 +621,9 @@ local function create_backend(opts)
 		end
 		get_player_property(service_name, "string:Position", function(stdout)
 			if stdout then
-				local micros = stdout:match("int64%s+(%d+)")
-				cb(micros and tonumber(micros) / 1000000 or nil)
+				local raw_micros = stdout:match("int64%s+(%d+)")
+				local micros = raw_micros and tonumber(raw_micros)
+				cb(micros and micros / 1000000 or nil)
 			else
 				cb(nil)
 			end
@@ -764,8 +768,8 @@ local function create_backend(opts)
 		pending_adds[service_name] = true
 
 		local function finish()
-			if app_icon_done and get_all_done then
-				local pending = pending_adds[service_name] or {}
+			local pending = pending_adds[service_name]
+			if app_icon_done and get_all_done and type(pending) == "table" then
 				local state = pending.state or {}
 				local capabilities = pending.flags
 				track_ids[source_id] = state.track_id
@@ -908,7 +912,10 @@ local function create_backend(opts)
 			return
 		end
 		local svc = _private.sender_service(r.sender_line, unique_name_map)
-		local source_id = svc and known_players[svc]
+		if not svc then
+			return
+		end
+		local source_id = known_players[svc]
 		if not source_id then
 			return
 		end
@@ -1024,9 +1031,11 @@ local function create_backend(opts)
 	}
 end
 
-return setmetatable({}, {
-	__call = function(_)
-		return create_backend()
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(mpris, {
+	__call = function(_, opts)
+		return create_backend(opts)
 	end,
-	__index = mpris,
 })
+
+return mpris

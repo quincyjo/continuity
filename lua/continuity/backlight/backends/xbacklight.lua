@@ -7,6 +7,8 @@ local Process = require("continuity.util.process")
 ---@field time?     integer  -- transition duration in milliseconds, default 100
 ---@field steps?    integer  -- transition step count, default 20
 
+---@class continuity.backlight.backends.xbacklight
+---@overload fun(opts?: XBacklightOptions): BacklightBackend
 local xbacklight_mod = {}
 
 ---@param opts? XBacklightOptions
@@ -17,6 +19,7 @@ local function create(opts)
 	local time = opts.time or 100
 	local steps = opts.steps or 20
 
+	---@type BacklightBackendCallbacks?
 	local callbacks = nil
 	local last_brightness = nil
 
@@ -41,7 +44,9 @@ local function create(opts)
 	})
 
 	local adj_in_progress = false
+	---@type integer?
 	local adj_queued = nil
+	---@type (fun(brightness: number, raw: integer|nil))?
 	local adj_cb_queued = nil
 
 	return {
@@ -148,8 +153,11 @@ local function create(opts)
 	}
 end
 
-return setmetatable(xbacklight_mod, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(xbacklight_mod, {
 	__call = function(_, opts)
 		return create(opts)
 	end,
 })
+
+return xbacklight_mod

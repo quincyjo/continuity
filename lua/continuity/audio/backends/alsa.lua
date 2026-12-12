@@ -1,6 +1,8 @@
 local awful = require("awful")
 local Process = require("continuity.util.process")
 
+---@class continuity.audio.backends.alsa
+---@overload fun(): AudioBackend
 local Alsa = {}
 
 -- ----------------------------------------------------------------------------
@@ -15,7 +17,7 @@ local function parse_channel(stdout)
 	if not level or not status then
 		return nil, nil
 	end
-	return level, status == "off"
+	return math.floor(level), status == "off"
 end
 
 -- ----------------------------------------------------------------------------
@@ -27,9 +29,13 @@ local SOURCE_ID = "Capture"
 
 ---@return AudioBackend
 local function create()
+	---@type fun(id: string, state: AudioState, meta: AudioDeviceMeta)?
 	local on_sink = nil
+	---@type fun(id: string, state: AudioState, meta: AudioDeviceMeta)?
 	local on_source = nil
+	---@type DeviceHandles?
 	local sink_handles = nil
+	---@type DeviceHandles?
 	local source_handles = nil
 	local pending = {}
 
@@ -39,7 +45,7 @@ local function create()
 				return
 			end
 			local level, muted = parse_channel(stdout)
-			if level == nil then
+			if level == nil or muted == nil then
 				return
 			end
 			local state = { level = level, muted = muted, is_default = true }
@@ -58,7 +64,7 @@ local function create()
 				return
 			end
 			local level, muted = parse_channel(stdout)
-			if level == nil then
+			if level == nil or muted == nil then
 				return
 			end
 			local state = { level = level, muted = muted, is_default = true }
@@ -203,8 +209,11 @@ Alsa._private = {
 	parse_channel = parse_channel,
 }
 
-return setmetatable(Alsa, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(Alsa, {
 	__call = function(_)
 		return create()
 	end,
 })
+
+return Alsa

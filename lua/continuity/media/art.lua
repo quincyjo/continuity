@@ -7,7 +7,7 @@ local gears = require("gears")
 
 local CACHE_DIR = "/tmp/awesome-media-art"
 os.execute("mkdir -p " .. CACHE_DIR)
----@type table<string, string>
+---@type table<string, string?>
 local cache = {} -- url -> local path
 
 local art = {}

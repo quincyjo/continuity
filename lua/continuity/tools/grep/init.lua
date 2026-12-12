@@ -31,7 +31,11 @@ local grep_cmd = require("continuity.tools.grep.backends.grep")
 ---@field line_number integer
 ---@field text        string
 
----@alias GrepCallback       fun(results: GrepResult[], exit_code: integer)
+---@class GrepBackend
+---@field command    string
+---@field build_args fun(opts: GrepOpts): string[]
+
+---@alias GrepCallback      fun(results: GrepResult[], exit_code: integer)
 ---@alias GrepStreamCallback fun(batch: GrepResult[]|nil, exit_code: integer|nil)
 
 -- ─── Backend selection ───────────────────────────────────────────────────────
@@ -105,23 +109,26 @@ end
 ---@return GrepResult|nil
 local function parse_line(line, intern)
 	local raw_path, remainder = line:match("^([^\t]*)\t(.+)$")
-	if not raw_path then
+	if not raw_path or not remainder then
 		return nil
 	end
 	local raw_lnum, text = remainder:match("^(%d+):(.*)$")
-	if not raw_lnum then
+	local line_number = raw_lnum and tonumber(raw_lnum)
+	if not line_number or not text then
 		return nil
 	end
 	intern[raw_path] = intern[raw_path] or raw_path
 	return {
 		filepath = intern[raw_path],
-		line_number = tonumber(raw_lnum),
+		line_number = math.floor(line_number),
 		text = text,
 	}
 end
 
 -- ─── Public API ──────────────────────────────────────────────────────────────
 
+---@class continuity.tools.grep
+---@overload fun(opts: GrepOpts, cb: GrepCallback)
 local grep = {}
 
 ---@param opts_raw table
@@ -136,7 +143,7 @@ function grep.stream(opts_raw, cb)
 	local argv = make_argv({ selected.command, unpack(selected.build_args(opts)) })
 	local intern = {}
 	local buffer = {}
-	local timer = gears.timer({
+	local timer = gears.timer.new({
 		timeout = 0,
 		single_shot = true,
 		callback = function()
@@ -173,7 +180,8 @@ grep._set_backend = function(b)
 	selected = b
 end
 
-return setmetatable(grep, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(grep, {
 	__call = function(_, opts_raw, cb)
 		local opts = normalize(opts_raw or {})
 		if not selected then
@@ -195,3 +203,5 @@ return setmetatable(grep, {
 		end)
 	end,
 })
+
+return grep

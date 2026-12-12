@@ -13,6 +13,8 @@ local Process = require("continuity.util.process")
 ---@field label?     string   Human-readable source name. Defaults to "mpd".
 ---@field music_dir? string   Base directory for local cover art search.
 
+---@class continuity.media.backends.mpd
+---@overload fun(opts?: MpdOpts): Backend
 local mpd = {}
 
 local STATUS_MAP = { play = "playing", pause = "paused", stop = "stopped" }
@@ -25,7 +27,10 @@ local STATUS_MAP = { play = "playing", pause = "paused", stop = "stopped" }
 ---@return MediaState
 function mpd._parse_response(raw)
 	local state = {}
-	local rep, single
+	---@type number?
+	local rep
+	---@type number?
+	local single
 	-- Track whether repeat/single appeared; only set state.loop if they did.
 	-- A metadata-only partial response must not overwrite an existing loop value.
 	local has_rep, has_single = false, false
@@ -49,7 +54,8 @@ function mpd._parse_response(raw)
 				state.date = v
 			elseif k == "Track" then
 				-- MPD may return "5/12"; extract only the leading integer.
-				state.track_number = tonumber(v:match("^%d+"))
+				local track = tonumber(v:match("^%d+"))
+				state.track_number = track and math.floor(track)
 			elseif k == "Time" then
 				state.duration = tonumber(v)
 			elseif k == "elapsed" then
@@ -190,30 +196,24 @@ local function create_backend(opts)
 	---@param cb fun(pos: number)
 	---@return fun()
 	local function subscribe_position(cb)
-		if position_timer then
-			return function()
-				if position_timer then
-					position_timer:stop()
-					position_timer = nil
-				end
-			end
+		if not position_timer then
+			position_timer = gears.timer.new({
+				timeout = 1,
+				autostart = true,
+				callback = function()
+					local cmd = string.format("printf %q | nc -q1 %s %d 2>/dev/null", "status\nclose\n", host, port)
+					awful.spawn.easy_async({ "sh", "-c", cmd }, function(stdout, _, _, exitcode)
+						if exitcode ~= 0 or stdout == "" then
+							return
+						end
+						local pos = mpd._parse_response(stdout).position
+						if pos then
+							cb(pos)
+						end
+					end)
+				end,
+			})
 		end
-		position_timer = gears.timer({
-			timeout = 1,
-			autostart = true,
-			callback = function()
-				local cmd = string.format("printf %q | nc -q1 %s %d 2>/dev/null", "status\nclose\n", host, port)
-				awful.spawn.easy_async({ "sh", "-c", cmd }, function(stdout, _, _, exitcode)
-					if exitcode ~= 0 or stdout == "" then
-						return
-					end
-					local pos = mpd._parse_response(stdout).position
-					if pos then
-						cb(pos)
-					end
-				end)
-			end,
-		})
 		return function()
 			if position_timer then
 				position_timer:stop()
@@ -319,9 +319,11 @@ local function create_backend(opts)
 	}
 end
 
-return setmetatable({}, {
+---@diagnostic disable-next-line: param-type-mismatch
+setmetatable(mpd, {
 	__call = function(_, opts)
 		return create_backend(opts)
 	end,
-	__index = mpd,
 })
+
+return mpd

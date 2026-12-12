@@ -1,12 +1,9 @@
+---@class continuity.audio
+local Audio = {}
+
 ---@alias AudioLevel    integer   Volume level 0–100.
 ---@alias AudioMuted    boolean   True when the channel is muted.
 ---@alias AudioPortType "headset-mic"|"headset"|"headphones"|"speaker"|"hdmi"|"mic"
-
-local inputs_mod = require("continuity.audio.inputs")
-local devices_mod = require("continuity.audio.devices")
-local ReadyAware = require("continuity.class.readyaware")
-local Controllable = require("continuity.class.controllable")
-local class = require("continuity.class")
 
 ---@alias AudioCallback fun(state: AudioState)
 
@@ -26,7 +23,7 @@ local class = require("continuity.class")
 ---@field level       AudioLevel
 ---@field muted       AudioMuted
 ---@field port        string?  Raw active port name e.g. "analog-input-internal-mic"
----@field port_type?  AudioPortType
+---@field port_type   AudioPortType?
 ---@field ports       AudioPort[]?
 ---@field connection? "analog"|"bluetooth"|"hdmi"|"usb"
 ---@field is_default? boolean
@@ -35,13 +32,16 @@ local class = require("continuity.class")
 ---@field id          string
 ---@field name        string?
 ---@field description string?
----@field state       AudioState
 ---@field set_default fun(self: AudioHandle)
 ---@field set_port    fun(self: AudioHandle, port: AudioPort|string)
 ---@field unsubscribe fun(self: AudioHandle, cb: AudioCallback)
 
----@alias SinkHandle   AudioHandle
----@alias SourceHandle AudioHandle
+---@class AudioHandleProxy : AudioHandle, ReadyAware<AudioState> An AudioHandle which represents
+---an abstraction to a dynamic AudioHandle, such as the default sink and source. It can release
+---and rebind to new concrete handles.
+
+---@class SinkHandle   AudioHandle
+---@class SourceHandle AudioHandle
 
 ---@class SinkApi
 ---@field adjust_perc fun(idx: string, delta: integer, cb: fun(level: AudioLevel, muted: AudioMuted))
@@ -70,8 +70,8 @@ local class = require("continuity.class")
 ---@field description string?
 
 ---@class AudioBackendOpts
----@field on_sink   fun(id: string, state: AudioState, meta: AudioDeviceMeta)
----@field on_source fun(id: string, state: AudioState, meta: AudioDeviceMeta)
+---@field on_sink?   fun(id: string, state: AudioState, meta: AudioDeviceMeta)
+---@field on_source? fun(id: string, state: AudioState, meta: AudioDeviceMeta)
 ---@field inputs    InputHandles?
 ---@field sinks     DeviceHandles?
 ---@field sources   DeviceHandles?
@@ -84,10 +84,24 @@ local class = require("continuity.class")
 ---@class AudioOpts
 ---@field backend? AudioBackend
 
----@class continuity.audio
-local Audio = {}
+local inputs_mod = require("continuity.audio.inputs")
+local devices_mod = require("continuity.audio.devices")
+local ReadyAware = require("continuity.class.readyaware")
+local Controllable = require("continuity.class.controllable")
+local class = require("continuity.class")
 
-local AudioProxyHandle = class.new("AudioProxyHandle"):with(ReadyAware):with(Controllable)({
+local AudioProxyHandle = class.new("AudioHandleProxy"):with(ReadyAware):with(Controllable)({
+	init = function(inst)
+		inst.name = nil
+		inst.description = nil
+		inst.state = {
+			muted = false,
+			level = 0,
+		}
+		inst._bound_handle = nil
+		inst._bound_unsub = nil
+		inst._bound_control_unsub = nil
+	end,
 	methods = {
 		adjust_perc = function(self, delta)
 			if self._bound_handle then
@@ -117,32 +131,14 @@ local AudioProxyHandle = class.new("AudioProxyHandle"):with(ReadyAware):with(Con
 	},
 })
 
----@type SinkHandle|ReadyAware<AudioState>
+---@type AudioHandleProxy Audio handle for the default sink.
 Audio.Volume = AudioProxyHandle({
 	id = "Master",
-	name = nil,
-	description = nil,
-	state = {
-		muted = false,
-		level = 0,
-	},
-	_bound_handle = nil,
-	_bound_unsub = nil,
-	_bound_control_unsub = nil,
 })
 
----@type SourceHandle|ReadyAware<AudioState>
+---@type AudioHandleProxy Audio handle for the default source.
 Audio.Capture = AudioProxyHandle({
 	id = "Capture",
-	name = nil,
-	description = nil,
-	state = {
-		muted = false,
-		level = 0,
-	},
-	_bound_handle = nil,
-	_bound_unsub = nil,
-	_bound_control_unsub = nil,
 })
 
 local bind_inputs, bind_sinks, bind_sources
@@ -162,7 +158,7 @@ Audio.sources, bind_sources = devices_mod.new()
 ---@param id string
 ---@param new_state AudioState
 ---@param meta AudioDeviceMeta?
----@param collection_inst DeviceCollection
+---@param collection_inst DeviceCollection<any>
 ---@param collection_device_handles DeviceHandles
 local function rebind(handle, id, new_state, meta, collection_inst, collection_device_handles)
 	---@cast handle ReadyAwareInternal<AudioState>|ControllableInternal<AudioState>|AudioHandle|table
