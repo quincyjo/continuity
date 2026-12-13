@@ -93,7 +93,9 @@ function notification.new(registry, setup_opts)
 	local notify_callback = setup_opts and setup_opts.notify_callback or default.notify_callback
 	local get_clients = build_client_getter(setup_opts and setup_opts.suppress_when_client_active)
 	local intercept_notifications = setup_opts and setup_opts.intercept_dbus_notifications
-		or default.intercept_dbus_notifications
+	if intercept_notifications == nil then
+		intercept_notifications = default.intercept_dbus_notifications
+	end
 	local enabled = true
 
 	---@type table<string, string>
