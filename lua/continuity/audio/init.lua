@@ -45,8 +45,11 @@ local Audio = {}
 ---@class AudioHandleProxyInternal: AudioHandleProxy, ReadyAwareInternal<AudioState>
 ---@field rebind       fun (self, id: string, new_state: AudioState, meta?: AudioDeviceMeta, collection_inst: DeviceCollection<any>, collection_device_handles: DeviceHandles)
 
----@class SinkHandle: AudioHandle, Removable
----@class SourceHandle: AudioHandle, Removable
+---@class DeviceHandle: AudioHandle, Removable A source or sink which represents a specific device,
+---and thus is inherently transient.
+
+---@class SinkHandle: DeviceHandle   A sink device, such as a speaker.
+---@class SourceHandle: DeviceHandle A source device, such as a microphone.
 
 ---@class SinkApi
 ---@field adjust_perc fun(idx: string, delta: integer, cb: fun(level: AudioLevel, muted: AudioMuted))

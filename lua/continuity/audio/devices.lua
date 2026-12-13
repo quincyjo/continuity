@@ -17,7 +17,7 @@ local class = require("continuity.class")
 --- Create an pre instantiated Observable and returns it along with a bind
 --- function to pair it with a specific runtime backend, returning the device
 --- handles.
----@generic T : AudioHandle, Removable
+---@generic T : DeviceHandle
 ---@return DeviceCollection<T>, fun(api_sub: SinkApi|SourceApi): DeviceHandles
 function devices.new()
 	local AudioDevice = class.new("AudioDevice"):with(Subscribable):with(Controllable):with(Removable)({
