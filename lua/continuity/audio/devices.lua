@@ -17,7 +17,7 @@ local class = require("continuity.class")
 --- Create an pre instantiated Observable and returns it along with a bind
 --- function to pair it with a specific runtime backend, returning the device
 --- handles.
----@generic T : AudioHandle
+---@generic T : AudioHandle, Removable
 ---@return DeviceCollection<T>, fun(api_sub: SinkApi|SourceApi): DeviceHandles
 function devices.new()
 	local AudioDevice = class.new("AudioDevice"):with(Subscribable):with(Controllable):with(Removable)({
@@ -30,7 +30,7 @@ function devices.new()
 		},
 	})
 
-	---@type ObservableInternal<AudioHandle, AudioState>
+	---@type ObservableInternal<AudioHandleInternal, AudioState>
 	local observable = Observable()
 
 	local function ports_changed(old_ports, new_ports)
@@ -117,7 +117,7 @@ function devices.new()
 	end
 
 	local function bind(api_sub)
-		---@param handle AudioHandle|ControllableInternal<AudioState>
+		---@param handle AudioHandleInternal
 		---@param level AudioLevel
 		---@param muted AudioMuted
 		local function update_level_muted(handle, level, muted)
@@ -130,6 +130,8 @@ function devices.new()
 			handle.actions:emit(handle.state)
 		end
 
+		---@param self AudioHandleInternal
+		---@param delta number
 		AudioDevice._methods.adjust_perc = function(self, delta)
 			if delta > 0 and delta + self.state.level > 100 then
 				delta = 100 - self.state.level
@@ -158,12 +160,14 @@ function devices.new()
 			end)
 		end
 
+		---@param self AudioHandleInternal
 		AudioDevice._methods.set_default = function(self)
 			api_sub.set_default(self.id, function()
 				self.actions:emit(self.state)
 			end)
 		end
 
+		---@param self AudioHandleInternal
 		AudioDevice._methods.set_port = function(self, port)
 			local port_name = type(port) == "table" and port.name or port
 			api_sub.set_port(self.id, port_name, function()

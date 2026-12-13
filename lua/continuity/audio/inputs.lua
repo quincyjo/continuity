@@ -22,6 +22,8 @@
 ---@field state       SinkInputState
 ---@field move_to     fun(self: SinkInputHandle, target: SinkHandle|integer|string)
 
+---@class SinkInputHandleInternal: ControllableInternal<SinkInputState>, SubscribableInternal<SinkInputState>, SinkInputHandle
+
 ---@class InputHandles
 ---@field add    fun(id: string, state: SinkInputState, meta: SinkInputMeta?)
 ---@field update fun(id: string, state: SinkInputState)
@@ -29,7 +31,7 @@
 
 ---@class InputCollection : Observable<SinkInputHandle>
 
----@class InputCollectionInternal : InputCollection, ObservableInternal<SinkInputHandle, SinkInputState>
+---@class InputCollectionInternal : InputCollection, ObservableInternal<SinkInputHandleInternal, SinkInputState>
 
 local Observable = require("continuity.observable")
 local Subscribable = require("continuity.class.subscribable")
@@ -41,6 +43,7 @@ local inputs = {}
 
 ---@return InputCollection, fun(api_sub: SinkInputApi): InputHandles
 function inputs.new()
+	---@type CombinableClass<SinkInputHandleInternal>
 	local SinkInputHandle = class.new("SinkInputHandle"):with(Subscribable):with(Controllable):with(Removable)({
 		methods = {
 			adjust_perc = function() end,
@@ -100,12 +103,12 @@ function inputs.new()
 			if changed then
 				observable:update(handle.id, handle.state)
 			end
-			---@cast handle SinkInputHandle|ControllableInternal<SinkInputState>
 			handle.actions:emit(handle.state)
 		end
 
+		---@param self SinkInputHandleInternal
+		---@param delta number
 		SinkInputHandle._methods.adjust_perc = function(self, delta)
-			---@cast self SinkInputHandle|ControllableInternal<SinkInputState>
 			if delta > 0 and delta + self.state.level > 100 then
 				delta = 100 - self.state.level
 			elseif delta < 0 and delta + self.state.level < 0 then
@@ -120,6 +123,8 @@ function inputs.new()
 			end)
 		end
 
+		---@param self SinkInputHandleInternal
+		---@param value number
 		SinkInputHandle._methods.set_perc = function(self, value)
 			value = math.max(0, math.min(100, math.floor(value + 0.5)))
 			api_sub.set_perc(self.id, value, function(level, muted)
@@ -127,16 +132,23 @@ function inputs.new()
 			end)
 		end
 
+		---@param self SinkInputHandleInternal
 		SinkInputHandle._methods.toggle_mute = function(self)
 			api_sub.toggle(self.id, function(level, muted)
 				update_level_muted(self, level, muted)
 			end)
 		end
 
+		---@param self SinkInputHandleInternal
+		---@param target SinkHandle|string
 		SinkInputHandle._methods.move_to = function(self, target)
-			local sink_id = type(target) == "table" and target.id or target
+			local sink_id
+			if type(target) == "table" then
+				sink_id = target.id
+			else
+				sink_id = target
+			end
 			api_sub.move(self.id, sink_id, function()
-				---@cast self SinkInputHandle|ControllableInternal<SinkInputState>
 				self.actions:emit(self.state)
 			end)
 		end

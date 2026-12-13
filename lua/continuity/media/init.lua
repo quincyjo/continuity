@@ -56,6 +56,8 @@ local notification_mod = require("continuity.media.notification")
 ---@class Position : Subscribable<number>
 ---@field get fun(self, cb: fun(pos: number|nil))
 
+---@class PositionInternal: Position, SubscribableInternal<number>
+
 ---@class MediaSource : Subscribable<MediaState>, Controllable<MediaState>, Removable
 ---@field id            string
 ---@field name          string
@@ -66,6 +68,9 @@ local notification_mod = require("continuity.media.notification")
 ---@field position?     Position
 ---@field playback?     Playback
 ---@field active        fun(self: MediaSource): boolean
+
+---@class MediaSourceInternal : ControllableInternal<MediaState>, SubscribableInternal<MediaState>, MediaSource
+---@field position?     PositionInternal
 
 local _registrar
 local _setup_called = false
