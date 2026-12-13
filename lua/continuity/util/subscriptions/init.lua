@@ -21,13 +21,12 @@
 ---@field is_empty  boolean Getter for if there are no subscriptions.
 ---@field non_empty boolean Getter for if there are any subscriptions.
 
----@class SubscriptionsClass : CombinableClass<Subscriptions>
----@field debounced DebouncedSubscriptionsClass
----@overload fun(opts?: SubscriptionsOpts): Subscriptions
-
 local class = require("continuity.class")
 
----@type SubscriptionsClass
+---@class SubscriptionsClass : CombinableClass<Subscriptions<any>>
+---@field debounced DebouncedSubscriptionsClass
+---@field new fun<T>(opts?: SubscriptionsOpts): Subscriptions<T>
+---@overload fun<T>(opts?: SubscriptionsOpts): Subscriptions<T>
 local Subscriptions
 
 Subscriptions = class.new("Subscriptions")({
@@ -176,4 +175,5 @@ Subscriptions = class.new("Subscriptions")({
 ---@diagnostic disable-next-line: assign-type-mismatch, inject-field
 Subscriptions.debounced = require("continuity.util.subscriptions.debounced")
 
+---@cast Subscriptions SubscriptionsClass
 return Subscriptions

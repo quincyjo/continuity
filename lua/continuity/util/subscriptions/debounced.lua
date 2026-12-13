@@ -17,7 +17,7 @@ local unpack = unpack or table.unpack
 local gears = require("gears")
 
 ---@class DebouncedSubscriptionsClass
----@overload fun(debounce: number, when_empty?: fun()): DebouncedSubscriptions
+---@overload fun<T>(debounce: number, when_empty?: fun()): DebouncedSubscriptions<T>
 local DebouncedSubscriptions = {}
 
 local methods = {}
@@ -112,9 +112,10 @@ DebouncedSubscriptions.MT = {
 	end,
 }
 
+---@generic T
 ---@param debounce number
 ---@param when_empty? fun()
----@return DebouncedSubscriptions
+---@return DebouncedSubscriptions<T>
 function DebouncedSubscriptions.new(debounce, when_empty)
 	local debounced = setmetatable({
 		_event = {},

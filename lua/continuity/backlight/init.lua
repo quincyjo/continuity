@@ -6,11 +6,7 @@ local gears = require("gears")
 ---@field brightness number
 ---@field raw        integer|nil
 
----@class BacklightUpdate
----@field brightness number
----@field raw        integer|nil
-
----@class BacklightHandle : ReadyAware<BacklightUpdate>, Controllable<BacklightUpdate>, Removable
+---@class BacklightHandle : ReadyAware<BacklightState>, Controllable<BacklightState>, Removable
 ---@field id          string|nil
 ---@field kind        BacklightKind
 ---@field state       BacklightState
@@ -45,6 +41,8 @@ local gears = require("gears")
 
 ---@class BacklightDevices : Observable<BacklightHandle>
 
+---@class BacklightDevicesInternal : BacklightDevices, ObservableInternal<BacklightHandle, BacklightState>
+
 local Observable = require("continuity.observable")
 local ReadyAware = require("continuity.class.readyaware")
 local Controllable = require("continuity.class.controllable")
@@ -53,6 +51,7 @@ local class = require("continuity.class")
 
 local _backend = nil ---@type BacklightBackend|nil
 local _setup_called = false
+---@type BacklightDevicesInternal
 local observable = Observable()
 
 ---@param handle BacklightHandle
@@ -132,7 +131,7 @@ local function _on_device_added(info)
 	end
 	handle.id = info.id
 	handle.steps = info.steps
-	---@cast handle ReadyAwareInternal<BacklightUpdate>
+	---@cast handle ReadyAwareInternal<BacklightState>
 	handle:emit({ brightness = info.brightness, raw = info.raw })
 	observable:add(handle)
 end
@@ -152,7 +151,6 @@ local function _on_change(id, brightness, raw)
 		end
 		handle.state.brightness = brightness
 		handle.state.raw = raw
-		---@cast handle ReadyAwareInternal<BacklightUpdate>
 		observable:update(id, handle.state)
 	end
 end

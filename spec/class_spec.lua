@@ -237,4 +237,28 @@ describe("class", function()
 			assert.same({ "sub", "base" }, torn)
 		end)
 	end)
+
+	describe("class.teardown", function()
+		it("runs the full composed teardown chain of the instance's class", function()
+			local torn = {}
+			local Base = class.new("Base")({
+				teardown = function()
+					torn[#torn + 1] = "base"
+				end,
+			})
+			local Sub = class.new("Sub"):extends(Base)({
+				teardown = function()
+					torn[#torn + 1] = "sub"
+				end,
+			})
+			class.teardown(Sub.new())
+			assert.same({ "sub", "base" }, torn)
+		end)
+
+		it("does nothing for a value that was not built by the class system", function()
+			assert.has_no.errors(function()
+				class.teardown({ id = "plain" })
+			end)
+		end)
+	end)
 end)

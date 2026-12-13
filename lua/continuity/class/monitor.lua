@@ -20,7 +20,9 @@ local gears = require("gears")
 local class = require("continuity.class")
 local Subscribable = require("continuity.class.subscribable")
 
----@type CombinableClass<Monitor>
+---@class MonitorClass : CombinableClass<Monitor<any, any>>
+---@field new fun<T, O>(inst: table): Monitor<T, O>
+---@overload fun<T, O>(inst: table): Monitor<T, O>
 local Monitor
 Monitor = class.new("Monitor"):extends(Subscribable)({
 	init = function(inst)
@@ -76,4 +78,5 @@ Monitor = class.new("Monitor"):extends(Subscribable)({
 	},
 })
 
+---@cast Monitor MonitorClass
 return Monitor

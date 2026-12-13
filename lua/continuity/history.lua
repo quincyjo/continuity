@@ -1,4 +1,3 @@
----@generic T
 ---@class History<T> : Subscribable<T>
 ---@field capacity number
 ---@field count    number
@@ -8,7 +7,7 @@
 ---@field start    fun(self: History<T>)
 
 ---@class HistoryClass
----@overload fun(source: Subscribable<`T`>, capacity: number): History<`T`>
+---@overload fun<T>(source: Subscribable<T>, capacity: number): History<T>
 local History = {}
 
 local class = require("continuity.class")

@@ -1,5 +1,6 @@
 require("spec.support.awesome_mocks")
 
+local class = require("continuity.class")
 local Emitter = require("continuity.class.emitter")
 
 describe("Emitter", function()
@@ -145,6 +146,21 @@ describe("Emitter", function()
 			assert.not_equals(inst, mapped)
 			assert.is_function(mapped.subscribe)
 			assert.is_nil(mapped.state)
+		end)
+
+		it("falls back to building an Emitter when the instance's class cannot be resolved", function()
+			local inst = Emitter({})
+			inst._class = nil
+			local mapped = inst:map(function(s)
+				return s .. "!"
+			end)
+			assert.equals(Emitter, class.of(mapped))
+			local received
+			mapped:subscribe(function(s)
+				received = s
+			end)
+			inst:emit("hello")
+			assert.equals("hello!", received)
 		end)
 
 		it("forwards mapped values to subscribers on source emit", function()
