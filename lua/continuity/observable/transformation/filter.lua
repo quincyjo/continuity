@@ -20,11 +20,9 @@ function Filter.new(observable, predicate)
 		local was_passing = self.items[observed.id] ~= nil
 		local is_passing = predicate(observed)
 		if was_passing and is_passing then
-			---@diagnostic disable-next-line: undefined-field
 			self.updates:emit({ id = observed.id, value = observed })
 		elseif was_passing and not is_passing then
 			self.items[observed.id] = nil
-			---@diagnostic disable-next-line: undefined-field
 			self.removals:emit({ id = observed.id, value = nil })
 		elseif not was_passing and is_passing then
 			self:add(observed)
@@ -34,7 +32,6 @@ function Filter.new(observable, predicate)
 	local function on_removal(id)
 		if self.items[id] then
 			self.items[id] = nil
-			---@diagnostic disable-next-line: undefined-field
 			self.removals:emit({ id = id, value = nil })
 		end
 	end

@@ -53,13 +53,10 @@ function Unique.new(observable, unique_by, strategy)
 						and #group > 1
 						and (strategy == Observable.UniqueStrategy.Last or strategy == Observable.UniqueStrategy.Recent)
 					then
-						---@diagnostic disable-next-line: undefined-field
 						self.updates:emit({ id = group[#group - 1].id, value = group[#group - 1] })
 					elseif i == 1 and #group > 1 and strategy == Observable.UniqueStrategy.First then
-						---@diagnostic disable-next-line: undefined-field
 						self.updates:emit({ id = group[2].id, value = group[2] })
 					elseif #group == 1 then
-						---@diagnostic disable-next-line: undefined-field
 						self.removals:emit({ id = key, value = nil })
 					end
 					table.remove(group, i)
@@ -79,10 +76,8 @@ function Unique.new(observable, unique_by, strategy)
 			#group > 1
 			and (strategy == Observable.UniqueStrategy.Last or strategy == Observable.UniqueStrategy.Recent)
 		then
-			---@diagnostic disable-next-line: undefined-field
 			self.updates:emit({ id = key, value = group[#group] })
 		elseif #group == 1 then
-			---@diagnostic disable-next-line: undefined-field
 			self.additions:emit({ id = key, value = observed })
 		end
 	end
@@ -112,14 +107,11 @@ function Unique.new(observable, unique_by, strategy)
 					end
 				end
 				group[#group + 1] = observed
-				---@diagnostic disable-next-line: undefined-field
 				self.updates:emit({ id = new_key, value = observed })
 			elseif strategy == Observable.UniqueStrategy.Last and observed.id == group[#group].id then
-				---@diagnostic disable-next-line: undefined-field
 				self.updates:emit({ id = new_key, value = observed })
 			else
 				if strategy == Observable.UniqueStrategy.First and observed.id == group[1].id then
-					---@diagnostic disable-next-line: undefined-field
 					self.updates:emit({ id = new_key, value = observed })
 				end
 			end
