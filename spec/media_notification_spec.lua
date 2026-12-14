@@ -504,6 +504,79 @@ describe("notification", function()
 			assert.is_false(dbus.ignore)
 			assert.is_false(dbus._private.is_destroyed)
 		end)
+
+		describe("intercept_dbus_notifications option", function()
+			-- Sets up a playing source with current_title = "Song A", then fires a
+			-- D-Bus notification with the same title (plus any extra args).
+			local function fire_matching_dbus(opts, source_fields, dbus_args)
+				local mock_reg = make_mock_registry()
+				notification.new(mock_reg, opts)
+				local src = make_source("spotify", { status = "stopped" })
+				for k, v in pairs(source_fields or {}) do
+					src[k] = v
+				end
+				mock_reg:add(src)
+				mock_reg:update("spotify", { title = "Song A", status = "playing" })
+				local args = { freedesktop_hints = {}, title = "Song A" }
+				for k, v in pairs(dbus_args or {}) do
+					args[k] = v
+				end
+				local dbus = make_dbus_notif()
+				fire_added(dbus, args)
+				return dbus
+			end
+
+			it("does not suppress matching D-Bus notification when false", function()
+				local dbus = fire_matching_dbus({ intercept_dbus_notifications = false })
+				assert.is_false(dbus.ignore)
+				assert.is_false(dbus._private.is_destroyed)
+			end)
+
+			it("does not park D-Bus notification for deferred suppression when false", function()
+				local mock_reg = make_mock_registry()
+				notification.new(mock_reg, { intercept_dbus_notifications = false })
+				mock_reg:add(make_source("spotify", { status = "stopped" }))
+				local dbus = make_dbus_notif()
+				fire_added(dbus, { freedesktop_hints = {}, title = "Song B" })
+				mock_reg:update("spotify", { title = "Song B", status = "playing" })
+				assert.is_false(dbus._private.is_destroyed)
+			end)
+
+			it("still fires media notifications when false", function()
+				local mock_reg = make_mock_registry()
+				notification.new(mock_reg, { intercept_dbus_notifications = false })
+				mock_reg:add(make_source("spotify", { title = "Song A", status = "playing" }))
+				assert.equals(1, #notifications_fired)
+			end)
+
+			it("suppresses matching D-Bus notification when omitted from opts (defaults to true)", function()
+				local dbus = fire_matching_dbus({})
+				assert.is_true(dbus.ignore)
+				assert.is_true(dbus._private.is_destroyed)
+			end)
+
+			it("suppresses matching D-Bus notification when true", function()
+				local dbus = fire_matching_dbus({ intercept_dbus_notifications = true })
+				assert.is_true(dbus.ignore)
+				assert.is_true(dbus._private.is_destroyed)
+			end)
+
+			it("suppresses D-Bus notification from a matched source when 'strict'", function()
+				local dbus = fire_matching_dbus(
+					{ intercept_dbus_notifications = "strict" },
+					{ dbus_senders = { [":1.42"] = true } },
+					{ _unique_sender = ":1.42" }
+				)
+				assert.is_true(dbus.ignore)
+				assert.is_true(dbus._private.is_destroyed)
+			end)
+
+			it("does not suppress title-only match from an unmatched sender when 'strict'", function()
+				local dbus = fire_matching_dbus({ intercept_dbus_notifications = "strict" })
+				assert.is_false(dbus.ignore)
+				assert.is_false(dbus._private.is_destroyed)
+			end)
+		end)
 	end)
 
 	describe("on_playback_action", function()
