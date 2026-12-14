@@ -16,6 +16,8 @@ local gears = require("gears")
 ---@field set         fun(self: BacklightHandle, step: integer)
 ---@field adjust      fun(self: BacklightHandle, delta: integer)
 
+---@class BacklightHandleInternal: ControllableInternal<BacklightState>, ReadyAwareInternal<BacklightState>, BacklightHandle
+
 ---@class BacklightDeviceInfo
 ---@field id         string
 ---@field kind       BacklightKind
@@ -54,17 +56,17 @@ local _setup_called = false
 ---@type BacklightDevicesInternal
 local observable = Observable()
 
----@param handle BacklightHandle
+---@param handle BacklightHandleInternal
+---@param id string
 ---@param brightness number
 ---@param raw? integer
-local function _on_control(handle, brightness, raw)
+local function _on_control(handle, id, brightness, raw)
 	local changed = handle.state.brightness ~= brightness
 	handle.state.brightness = brightness
 	handle.state.raw = raw
 	if changed then
-		observable:update(handle.id, handle.state)
+		observable:update(id, handle.state)
 	end
-	---@cast handle BacklightHandle|ControllableInternal<BacklightState>
 	handle.actions:emit(handle.state)
 end
 
@@ -75,7 +77,7 @@ local BacklightHandle = class.new("BacklightHandle"):with(ReadyAware):with(Contr
 				return
 			end
 			_backend:set_perc(self.id, math.max(0, math.min(100, value)), function(brightness, raw)
-				_on_control(self, brightness, raw)
+				_on_control(self, self.id, brightness, raw)
 			end)
 		end,
 		adjust_perc = function(self, delta)
@@ -83,7 +85,7 @@ local BacklightHandle = class.new("BacklightHandle"):with(ReadyAware):with(Contr
 				return
 			end
 			_backend:adjust_perc(self.id, delta, function(brightness, raw)
-				_on_control(self, brightness, raw)
+				_on_control(self, self.id, brightness, raw)
 			end)
 		end,
 		set = function(self, step)
@@ -91,7 +93,7 @@ local BacklightHandle = class.new("BacklightHandle"):with(ReadyAware):with(Contr
 				return
 			end
 			_backend:set(self.id, step, function(brightness, raw)
-				_on_control(self, brightness, raw)
+				_on_control(self, self.id, brightness, raw)
 			end)
 		end,
 		adjust = function(self, delta)
@@ -99,13 +101,13 @@ local BacklightHandle = class.new("BacklightHandle"):with(ReadyAware):with(Contr
 				return
 			end
 			_backend:adjust(self.id, delta, function(brightness, raw)
-				_on_control(self, brightness, raw)
+				_on_control(self, self.id, brightness, raw)
 			end)
 		end,
 	},
 })
 
----@return BacklightHandle
+---@return BacklightHandleInternal
 local function make_handle(kind)
 	return BacklightHandle.new({
 		id = nil,
@@ -118,20 +120,21 @@ end
 ---@class continuity.backlight
 local backlight = {}
 
+---@type BacklightHandleInternal
+local primary_display = make_handle("display")
 ---@type BacklightHandle
-backlight.primary_display = make_handle("display")
+backlight.primary_display = primary_display
 
 ---@param info BacklightDeviceInfo
 local function _on_device_added(info)
 	local handle
-	if info.kind == "display" and not backlight.primary_display.id then
-		handle = backlight.primary_display
+	if info.kind == "display" and not primary_display.id then
+		handle = primary_display
 	else
 		handle = make_handle(info.kind)
 	end
 	handle.id = info.id
 	handle.steps = info.steps
-	---@cast handle ReadyAwareInternal<BacklightState>
 	handle:emit({ brightness = info.brightness, raw = info.raw })
 	observable:add(handle)
 end
@@ -181,7 +184,8 @@ function backlight.stop()
 	end
 	Observable.init(observable)
 	_setup_called = false
-	backlight.primary_display = make_handle("display")
+	primary_display = make_handle("display")
+	backlight.primary_display = primary_display
 end
 
 return backlight

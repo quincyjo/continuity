@@ -58,12 +58,13 @@ function grep_cmd.build_args(opts)
 		args[#args + 1] = "--include=" .. glob
 	end
 	args[#args + 1] = opts.pattern
-	if type(opts.path) == "table" then
-		for _, p in ipairs(opts.path) do
+	local path = opts.path
+	if type(path) == "table" then
+		for _, p in ipairs(path) do
 			args[#args + 1] = p
 		end
 	else
-		args[#args + 1] = opts.path
+		args[#args + 1] = path
 	end
 	return args
 end

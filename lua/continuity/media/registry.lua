@@ -48,7 +48,7 @@
 ---@field on_playback_action fun(cb: fun(source: MediaSource, action: PlaybackAction)): fun()
 ---@field PlaybackAction     table<string, PlaybackAction>
 
----@class RegistryInternal : Registry, ObservableInternal<MediaSource, MediaState>
+---@class RegistryInternal : Registry, ObservableInternal<MediaSourceInternal, MediaState>
 
 local Controllable = require("continuity.class.controllable")
 local Observable = require("continuity.observable")
@@ -218,7 +218,6 @@ function registry.new()
 			for _, cb in ipairs(state.on_playback_action_cbs) do
 				cb(src, action)
 			end
-			---@cast src MediaSource|ControllableInternal<MediaState>
 			src.actions:emit(src.state)
 		end
 		local volume
@@ -408,7 +407,9 @@ function registry.new()
 		local pos_only = false
 		if partial_state.position ~= nil then
 			pos_only = is_position_only(partial_state, flags)
-			source.position:emit(partial_state.position)
+			if source.position then
+				source.position:emit(partial_state.position)
+			end
 		end
 
 		-- Material change: Observable fires per-source _subs and collection on_updated callbacks.

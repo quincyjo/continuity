@@ -21,10 +21,13 @@
 ---@field filter          fun(self: Observable<T>, predicate: fun(observed: T): boolean): Observable<T>
 
 ---@class ObservableInternal<T, S> : Observable<T> T is a Subscribable<S> and Removable; S is its state type.
----@field items  table<string, T?>
----@field add    fun(self: Observable<T>, item: T): boolean
----@field update fun(self: Observable<T>, id: string, state: S): boolean
----@field remove fun(self: Observable<T>, id: string): T|nil
+---@field items     table<string, T?>
+---@field additions KeyedEmitterInternal<string, T>
+---@field updates   KeyedEmitterInternal<string, T>
+---@field removals  KeyedEmitterInternal<string, nil>
+---@field add       fun(self: Observable<T>, item: T): boolean
+---@field update    fun(self: Observable<T>, id: string, state: S): boolean
+---@field remove    fun(self: Observable<T>, id: string): T|nil
 
 local class = require("continuity.class")
 local KeyedEmitter = require("continuity.class.keyed_emitter")

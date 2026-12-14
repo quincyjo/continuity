@@ -24,12 +24,13 @@ find_cmd.command = "find"
 ---@return string[]
 function find_cmd.build_args(opts)
 	local args = {}
-	if type(opts.path) == "table" then
-		for _, p in ipairs(opts.path) do
+	local path = opts.path
+	if type(path) == "table" then
+		for _, p in ipairs(path) do
 			args[#args + 1] = p
 		end
 	else
-		args[#args + 1] = opts.path or "."
+		args[#args + 1] = path or "."
 	end
 	if opts.maxdepth then
 		args[#args + 1] = "-maxdepth"

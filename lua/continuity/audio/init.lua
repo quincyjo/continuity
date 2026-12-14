@@ -36,12 +36,20 @@ local Audio = {}
 ---@field set_port    fun(self: AudioHandle, port: AudioPort|string)
 ---@field unsubscribe fun(self: AudioHandle, cb: AudioCallback)
 
+---@class AudioHandleInternal : ControllableInternal<AudioState>, SubscribableInternal<AudioState>, AudioHandle
+
 ---@class AudioHandleProxy : AudioHandle, ReadyAware<AudioState> An AudioHandle which represents
 ---an abstraction to a dynamic AudioHandle, such as the default sink and source. It can release
 ---and rebind to new concrete handles.
 
----@class SinkHandle   AudioHandle
----@class SourceHandle AudioHandle
+---@class AudioHandleProxyInternal: AudioHandleProxy, ReadyAwareInternal<AudioState>
+---@field rebind       fun (self, id: string, new_state: AudioState, meta?: AudioDeviceMeta, collection_inst: DeviceCollection<any>, collection_device_handles: DeviceHandles)
+
+---@class DeviceHandle: AudioHandle, Removable A source or sink which represents a specific device,
+---and thus is inherently transient.
+
+---@class SinkHandle: DeviceHandle   A sink device, such as a speaker.
+---@class SourceHandle: DeviceHandle A source device, such as a microphone.
 
 ---@class SinkApi
 ---@field adjust_perc fun(idx: string, delta: integer, cb: fun(level: AudioLevel, muted: AudioMuted))
@@ -90,6 +98,7 @@ local ReadyAware = require("continuity.class.readyaware")
 local Controllable = require("continuity.class.controllable")
 local class = require("continuity.class")
 
+---@type CombinableClass<AudioHandleProxyInternal>
 local AudioProxyHandle = class.new("AudioHandleProxy"):with(ReadyAware):with(Controllable)({
 	init = function(inst)
 		inst.name = nil
@@ -128,85 +137,81 @@ local AudioProxyHandle = class.new("AudioHandleProxy"):with(ReadyAware):with(Con
 				self._bound_handle:set_port(port_name)
 			end
 		end,
+
+		---Bind a pre-made handle to the collection handle for the given device id.
+		---Creates the collection handle via self-heal if not yet present.
+		---On device switch: tears down old binding, sets up new one, notifies subscribers.
+		---On same-device update: only notifies subscribers if metadata changed (state
+		---changes propagate through the collection forwarder).
+		---@param id string
+		---@param new_state AudioState
+		---@param meta AudioDeviceMeta?
+		---@param collection_inst DeviceCollection<any>
+		---@param collection_device_handles DeviceHandles
+		rebind = function(self, id, new_state, meta, collection_inst, collection_device_handles)
+			-- Always sync to the collection: creates handle if absent, updates state/meta if present.
+			collection_device_handles.add(id, new_state, meta)
+			local collection_handle = collection_inst:get(id)
+			if not collection_handle then
+				return
+			end
+
+			local new_name = meta and meta.name or nil
+			local new_desc = meta and meta.description or nil
+			local is_device_switch = self._bound_handle ~= collection_handle
+
+			if is_device_switch then
+				if self._bound_unsub then
+					self._bound_unsub()
+				end
+				if self._bound_control_unsub then
+					self._bound_control_unsub()
+				end
+
+				self._bound_handle = collection_handle
+				self.id = id
+				self.name = new_name
+				self.description = new_desc
+				self.state = collection_handle.state
+
+				self._bound_unsub = collection_handle:subscribe(function(s)
+					self:emit(s)
+				end)
+
+				self._bound_control_unsub = collection_handle.actions:subscribe(function(s)
+					self.actions:emit(s)
+				end)
+
+				self:emit(self.state)
+			else
+				-- Same device. State changes propagate via the collection forwarder.
+				-- Only explicitly notify if metadata changed.
+				self.id = id
+				if self.name ~= new_name or self.description ~= new_desc then
+					self.name = new_name
+					self.description = new_desc
+					self:emit(self.state)
+				end
+			end
+		end,
 	},
 })
 
+local volume = AudioProxyHandle({ id = "Master" })
 ---@type AudioHandleProxy Audio handle for the default sink.
-Audio.Volume = AudioProxyHandle({
-	id = "Master",
-})
+Audio.Volume = volume
 
+local capture = AudioProxyHandle({ id = "Capture" })
 ---@type AudioHandleProxy Audio handle for the default source.
-Audio.Capture = AudioProxyHandle({
-	id = "Capture",
-})
+Audio.Capture = capture
 
 local bind_inputs, bind_sinks, bind_sources
 ---@type InputCollection
 Audio.inputs, bind_inputs = inputs_mod.new()
----@type DeviceCollection<SinkHandle|Removable>
+---@type DeviceCollection<SinkHandle>
 Audio.sinks, bind_sinks = devices_mod.new()
----@type DeviceCollection<SourceHandle|Removable>
+---@type DeviceCollection<SourceHandle>
 Audio.sources, bind_sources = devices_mod.new()
-
----Bind a pre-made handle to the collection handle for the given device id.
----Creates the collection handle via self-heal if not yet present.
----On device switch: tears down old binding, sets up new one, notifies subscribers.
----On same-device update: only notifies subscribers if metadata changed (state
----changes propagate through the collection forwarder).
----@param handle table
----@param id string
----@param new_state AudioState
----@param meta AudioDeviceMeta?
----@param collection_inst DeviceCollection<any>
----@param collection_device_handles DeviceHandles
-local function rebind(handle, id, new_state, meta, collection_inst, collection_device_handles)
-	---@cast handle ReadyAwareInternal<AudioState>|ControllableInternal<AudioState>|AudioHandle|table
-	-- Always sync to the collection: creates handle if absent, updates state/meta if present.
-	collection_device_handles.add(id, new_state, meta)
-	local collection_handle = collection_inst:get(id)
-	if not collection_handle then
-		return
-	end
-
-	local new_name = meta and meta.name or nil
-	local new_desc = meta and meta.description or nil
-	local is_device_switch = handle._bound_handle ~= collection_handle
-
-	if is_device_switch then
-		if handle._bound_unsub then
-			handle._bound_unsub()
-		end
-		if handle._bound_control_unsub then
-			handle._bound_control_unsub()
-		end
-
-		handle._bound_handle = collection_handle
-		handle.id = id
-		handle.name = new_name
-		handle.description = new_desc
-		handle.state = collection_handle.state
-
-		handle._bound_unsub = collection_handle:subscribe(function(s)
-			handle:emit(s)
-		end)
-
-		handle._bound_control_unsub = collection_handle.actions:subscribe(function(s)
-			handle.actions:emit(s)
-		end)
-
-		handle:emit(handle.state)
-	else
-		-- Same device. State changes propagate via the collection forwarder.
-		-- Only explicitly notify if metadata changed.
-		handle.id = id
-		if handle.name ~= new_name or handle.description ~= new_desc then
-			handle.name = new_name
-			handle.description = new_desc
-			handle:emit(handle.state)
-		end
-	end
-end
 
 ---@param opts? AudioOpts
 function Audio.setup(opts)
@@ -219,10 +224,10 @@ function Audio.setup(opts)
 
 	backend:start({
 		on_sink = function(id, state, meta)
-			rebind(Audio.Volume, id, state, meta, Audio.sinks, sink_handles)
+			volume:rebind(id, state, meta, Audio.sinks, sink_handles)
 		end,
 		on_source = function(id, state, meta)
-			rebind(Audio.Capture, id, state, meta, Audio.sources, source_handles)
+			capture:rebind(id, state, meta, Audio.sources, source_handles)
 		end,
 		inputs = input_handles,
 		sinks = sink_handles,
