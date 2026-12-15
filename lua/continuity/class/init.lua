@@ -52,6 +52,17 @@ local function super_of(super_classes, super_class, base_name)
 	return super
 end
 
+---@param cls CombinableClass<any>
+local function make_super(cls)
+	return setmetatable({}, {
+		-- TODO: This super construction does not allow for getters to be called
+		__index = function(_, k)
+			assert(not cls._getters[k], "super cannot be used for getters")
+			return cls._methods[k]
+		end,
+	})
+end
+
 ---@generic T
 ---@param chain { op: string, cls: CombinableClass<any> }[]
 ---@param name  string
@@ -60,17 +71,6 @@ end
 local function finalize(chain, name, spec)
 	---@type table<string, any?>
 	local super_classes = {}
-
-	---@param cls CombinableClass<any>
-	local function make_super(cls)
-		return setmetatable({}, {
-			-- TODO: This super construction does not allow for getters to be called
-			__index = function(_, k)
-				assert(not cls._getters[k], "super cannot be used for getters")
-				return cls._methods[k]
-			end,
-		})
-	end
 
 	for _, entry in ipairs(chain) do
 		local cls = entry.cls
