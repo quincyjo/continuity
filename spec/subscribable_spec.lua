@@ -5,13 +5,13 @@ local Subscribable = require("continuity.class.subscribable")
 describe("Subscribable", function()
 	describe("emit", function()
 		it("sets self.state", function()
-			local inst = Subscribable({})
+			local inst = Subscribable({ state = "" })
 			inst:emit({ level = 50 })
 			assert.equals(50, inst.state.level)
 		end)
 
 		it("still fires subscribers via the base Emitter primitive", function()
-			local inst = Subscribable({})
+			local inst = Subscribable({ state = "" })
 			local received
 			inst:subscribe(function(s)
 				received = s
@@ -23,7 +23,7 @@ describe("Subscribable", function()
 
 	describe("map", function()
 		it("returns a new Subscribable", function()
-			local inst = Subscribable({})
+			local inst = Subscribable({ state = "" })
 			local mapped = inst:map(function(s)
 				return s
 			end)
@@ -31,15 +31,7 @@ describe("Subscribable", function()
 			assert.is_function(mapped.subscribe)
 		end)
 
-		it("initial state is nil when source has no state", function()
-			local inst = Subscribable({})
-			local mapped = inst:map(function(s)
-				return s * 2
-			end)
-			assert.is_nil(mapped.state)
-		end)
-
-		it("initial state is mapped source state when source has state", function()
+		it("initial state is mapped source state", function()
 			local inst = Subscribable({ state = 5 })
 			local mapped = inst:map(function(s)
 				return s * 2
@@ -64,7 +56,7 @@ describe("Subscribable", function()
 		end)
 
 		it("propagates mapped value to subscribers on source emit", function()
-			local inst = Subscribable({})
+			local inst = Subscribable({ state = "" })
 			local mapped = inst:map(function(s)
 				return s .. "!"
 			end)
@@ -77,7 +69,7 @@ describe("Subscribable", function()
 		end)
 
 		it("updates mapped state on source emit", function()
-			local inst = Subscribable({})
+			local inst = Subscribable({ state = 0 })
 			local mapped = inst:map(function(s)
 				return s * 10
 			end)
@@ -86,7 +78,7 @@ describe("Subscribable", function()
 		end)
 
 		it("chained maps compose correctly", function()
-			local inst = Subscribable({})
+			local inst = Subscribable({ state = 0 })
 			local received
 			inst:map(function(s)
 				return s + 1

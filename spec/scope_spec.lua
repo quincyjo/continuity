@@ -36,7 +36,7 @@ local function make_signal_source()
 end
 
 local function make_subscribable()
-	return Subscribable({})
+	return Subscribable({ state = "" })
 end
 
 local function make_removable(id)

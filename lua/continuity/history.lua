@@ -1,4 +1,5 @@
 ---@class History<T> : Subscribable<T>
+---@field state    T|nil
 ---@field capacity number
 ---@field count    number
 ---@field iter     fun(self: History<T>): fun(): T

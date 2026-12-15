@@ -162,4 +162,55 @@ describe("ReadyAware", function()
 		assert.same({ 10 }, ready_log)
 		assert.same({ 20, 30 }, sub_log)
 	end)
+
+	describe("map", function()
+		it("seeds mapped state when the source is already ready", function()
+			local m = make()
+			m:emit({ value = 2 })
+			local mapped = m:map(function(s)
+				return s.value * 10
+			end)
+			assert.is_true(mapped._ready)
+			assert.equals(20, mapped.state)
+		end)
+
+		it("does not call the mapping function before the source is ready", function()
+			local m = make()
+			local calls = 0
+			m:map(function(s)
+				calls = calls + 1
+				return s
+			end)
+			assert.equals(0, calls)
+		end)
+
+		it("becomes ready on the source's first push when mapped before ready", function()
+			local m = make()
+			local mapped = m:map(function(s)
+				return s.value * 10
+			end)
+			local ready_with
+			mapped:on_ready(function(s)
+				ready_with = s
+			end)
+			m:emit({ value = 1 })
+			assert.is_true(mapped._ready)
+			assert.equals(10, mapped.state)
+			assert.equals(10, ready_with)
+		end)
+
+		it("delivers subsequent pushes to mapped subscribers", function()
+			local m = make()
+			local mapped = m:map(function(s)
+				return s.value * 10
+			end)
+			local received = {}
+			mapped:subscribe(function(s)
+				received[#received + 1] = s
+			end)
+			m:emit({ value = 1 })
+			m:emit({ value = 2 })
+			assert.same({ 20 }, received)
+		end)
+	end)
 end)
