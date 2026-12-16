@@ -1,5 +1,3 @@
----@class DeviceCollection<T> : Observable<T>
-
 ---@class DeviceHandles
 ---@field add    fun(id: string, state: AudioState, meta: { name: string?, description: string? }?)
 ---@field update fun(id: string, state: AudioState)
@@ -18,20 +16,95 @@ local class = require("continuity.class")
 --- function to pair it with a specific runtime backend, returning the device
 --- handles.
 ---@generic T : DeviceHandle
----@return DeviceCollection<T>, fun(api_sub: SinkApi|SourceApi): DeviceHandles
+---@return Observable<T>, fun(api_sub: SinkApi|SourceApi): DeviceHandles
 function devices.new()
-	local AudioDevice = class.new("AudioDevice"):with(Subscribable):with(Controllable):with(Removable)({
-		methods = {
-			adjust_perc = function() end,
-			set_perc = function() end,
-			toggle_mute = function() end,
-			set_default = function() end,
-			set_port = function() end,
-		},
-	})
-
 	---@type ObservableInternal<AudioHandleInternal, AudioState>
 	local observable = Observable()
+
+	---@type SinkApi|SourceApi|nil
+	local api_sub
+
+	---@param handle AudioHandleInternal
+	---@param level AudioLevel
+	---@param muted AudioMuted
+	local function update_level_muted(handle, level, muted)
+		local changed = handle.state.level ~= level or handle.state.muted ~= muted
+		handle.state.level = level
+		handle.state.muted = muted
+		if changed then
+			observable:update(handle.id, handle.state)
+		end
+		-- emmylua_ls 0.25.1 ignores subclass overrides, ignored until fixed upstream (fixed in main).
+		---@diagnostic disable-next-line: undefined-field
+		handle.actions:emit(handle.state)
+	end
+
+	local AudioDevice = class.new("AudioDevice"):with(Subscribable):with(Controllable):with(Removable)({
+		methods = {
+			---@param self AudioHandleInternal
+			---@param delta integer
+			adjust_perc = function(self, delta)
+				if not api_sub then
+					return
+				end
+				if delta > 0 and delta + self.state.level > 100 then
+					delta = 100 - self.state.level
+				elseif delta < 0 and delta + self.state.level < 0 then
+					delta = 0 - self.state.level
+				end
+				if delta == 0 then
+					---@diagnostic disable-next-line: undefined-field
+					self.actions:emit(self.state)
+					return
+				end
+				api_sub.adjust_perc(self.id, delta, function(level, muted)
+					update_level_muted(self, level, muted)
+				end)
+			end,
+			---@param self AudioHandleInternal
+			---@param value integer
+			set_perc = function(self, value)
+				if not api_sub then
+					return
+				end
+				value = math.max(0, math.min(100, math.floor(value + 0.5)))
+				api_sub.set_perc(self.id, value, function(level, muted)
+					update_level_muted(self, level, muted)
+				end)
+			end,
+			---@param self AudioHandleInternal
+			toggle_mute = function(self)
+				if not api_sub then
+					return
+				end
+				api_sub.toggle(self.id, function(level, muted)
+					update_level_muted(self, level, muted)
+				end)
+			end,
+			---@param self AudioHandleInternal
+			set_default = function(self)
+				if not api_sub then
+					return
+				end
+				api_sub.set_default(self.id, function()
+					---@diagnostic disable-next-line: undefined-field
+					self.actions:emit(self.state)
+				end)
+			end,
+			---@param self AudioHandleInternal
+			---@param port string
+			set_port = function(self, port)
+				if not api_sub then
+					return
+				end
+				local port_name = type(port) == "table" and port.name or port
+				api_sub.set_port(self.id, port_name, function()
+					---@diagnostic disable-next-line: undefined-field
+					self.actions:emit(self.state)
+				end)
+			end,
+		},
+	})
 
 	local function ports_changed(old_ports, new_ports)
 		if old_ports == nil and new_ports == nil then
@@ -116,65 +189,8 @@ function devices.new()
 		return handle.state, { name = handle.name, description = handle.description }
 	end
 
-	local function bind(api_sub)
-		---@param handle AudioHandleInternal
-		---@param level AudioLevel
-		---@param muted AudioMuted
-		local function update_level_muted(handle, level, muted)
-			local changed = handle.state.level ~= level or handle.state.muted ~= muted
-			handle.state.level = level
-			handle.state.muted = muted
-			if changed then
-				observable:update(handle.id, handle.state)
-			end
-			handle.actions:emit(handle.state)
-		end
-
-		---@param self AudioHandleInternal
-		---@param delta number
-		AudioDevice._methods.adjust_perc = function(self, delta)
-			if delta > 0 and delta + self.state.level > 100 then
-				delta = 100 - self.state.level
-			elseif delta < 0 and delta + self.state.level < 0 then
-				delta = -self.state.level
-			end
-			if delta == 0 then
-				self.actions:emit(self.state)
-				return
-			end
-			api_sub.adjust_perc(self.id, delta, function(level, muted)
-				update_level_muted(self, level, muted)
-			end)
-		end
-
-		AudioDevice._methods.set_perc = function(self, value)
-			value = math.max(0, math.min(100, math.floor(value + 0.5)))
-			api_sub.set_perc(self.id, value, function(level, muted)
-				update_level_muted(self, level, muted)
-			end)
-		end
-
-		AudioDevice._methods.toggle_mute = function(self)
-			api_sub.toggle(self.id, function(level, muted)
-				update_level_muted(self, level, muted)
-			end)
-		end
-
-		---@param self AudioHandleInternal
-		AudioDevice._methods.set_default = function(self)
-			api_sub.set_default(self.id, function()
-				self.actions:emit(self.state)
-			end)
-		end
-
-		---@param self AudioHandleInternal
-		AudioDevice._methods.set_port = function(self, port)
-			local port_name = type(port) == "table" and port.name or port
-			api_sub.set_port(self.id, port_name, function()
-				self.actions:emit(self.state)
-			end)
-		end
-
+	local function bind(api)
+		api_sub = api
 		return device_handles
 	end
 
