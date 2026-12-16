@@ -9,24 +9,22 @@ local class = require("continuity.class")
 local Emitter = require("continuity.class.emitter")
 
 ---@class SubscribableClass : CombinableClass<SubscribableInternal<any>>
----@field new fun<T>(inst?: { state?: T }): SubscribableInternal<T>
----@overload fun<T>(inst?: { state?: T }): SubscribableInternal<T>
-local Subscribable = class.new("Subscribable"):extends(Emitter)({
-	methods = {
-		emit = function(self, state)
-			self.state = state
-			---@diagnostic disable-next-line: invisible
-			return Emitter._methods.emit(self, state)
-		end,
-		map = function(self, f)
-			---@diagnostic disable-next-line: invisible
-			local mapped = Emitter._methods.map(self, f)
-			if self.state ~= nil then
-				mapped:emit(f(self.state))
-			end
-			return mapped
-		end,
-	},
-})
+---@field new fun<T>(inst: { state: T }): SubscribableInternal<T>
+---@overload fun<T>(inst: { state: T }): SubscribableInternal<T>
+local Subscribable = class.new("Subscribable"):extends(Emitter)(function(super)
+	return {
+		methods = {
+			emit = function(self, state)
+				self.state = state
+				super(Emitter).emit(self, state)
+			end,
+			map = function(self, f)
+				local mapped = super(Emitter).map(self, f)
+				mapped.state = f(self.state)
+				return mapped
+			end,
+		},
+	}
+end)
 
 return Subscribable

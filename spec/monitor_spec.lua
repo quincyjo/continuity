@@ -174,4 +174,43 @@ describe("Monitor", function()
 			assert.is_false(fired)
 		end)
 	end)
+
+	describe("map", function()
+		it("does not call the mapping function before the first push", function()
+			local m = make()
+			local calls = 0
+			m:map(function(s)
+				calls = calls + 1
+				return s
+			end)
+			assert.equals(0, calls)
+		end)
+
+		it("delivers the first push to mapped subscribers exactly once", function()
+			local m = make()
+			local mapped = m:map(function(s)
+				return s.value * 10
+			end)
+			local received = {}
+			mapped:subscribe(function(s)
+				received[#received + 1] = s
+			end)
+			m:emit({ value = 1 })
+			assert.same({ 10 }, received)
+			assert.equals(10, mapped.state)
+		end)
+
+		it("replays the mapped state to subscribers when mapped after ready", function()
+			local m = make()
+			m:emit({ value = 2 })
+			local mapped = m:map(function(s)
+				return s.value * 10
+			end)
+			local received
+			mapped:subscribe(function(s)
+				received = s
+			end)
+			assert.equals(20, received)
+		end)
+	end)
 end)

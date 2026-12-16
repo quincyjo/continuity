@@ -214,6 +214,71 @@ describe("class", function()
 		end)
 	end)
 
+	describe("super", function()
+		it("resolves a direct base's implementation of an overridden method", function()
+			local Child = class.new("SuperChild"):extends(ClassA)(function(super)
+				return {
+					methods = {
+						foo = function(self)
+							return "child+" .. super(ClassA).foo(self)
+						end,
+					},
+				}
+			end)
+			assert.equals("child+a", Child.new():foo())
+		end)
+
+		it("resolves an ancestor beyond the direct base", function()
+			local Middle = class.new("SuperMiddle"):extends(ClassA)({
+				methods = {
+					foo = function()
+						return "middle"
+					end,
+				},
+			})
+			local Leaf = class.new("SuperLeaf"):extends(Middle)(function(super)
+				return {
+					methods = {
+						foo = function(self)
+							return super(Middle).foo(self) .. "+" .. super(ClassA).foo(self)
+						end,
+					},
+				}
+			end)
+			assert.equals("middle+a", Leaf.new():foo())
+		end)
+
+		it("asserts when the class is not an ancestor", function()
+			assert.has_error(function()
+				class.new("SuperUnrelated"):extends(ClassA)(function(super)
+					super(ClassB)
+					return {}
+				end)
+			end)
+		end)
+
+		it("asserts when used to read a getter", function()
+			local WithGetter = class.new("SuperGetterBase")({
+				getters = {
+					value = function()
+						return 1
+					end,
+				},
+			})
+			assert.has_error(function()
+				class.new("SuperGetterChild"):extends(WithGetter)(function(super)
+					local _ = super(WithGetter).value
+					return {}
+				end)
+			end)
+		end)
+
+		it("still accepts a plain spec table", function()
+			local Plain = class.new("SuperPlain"):extends(ClassA)({})
+			assert.equals("a", Plain.new():foo())
+		end)
+	end)
+
 	describe("class.of", function()
 		it("resolves the finalized class table for an instance built via .new()", function()
 			local inst = ClassA.new()

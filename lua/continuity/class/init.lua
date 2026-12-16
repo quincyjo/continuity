@@ -6,6 +6,8 @@
 ---@field new      fun(inst?: table): T
 ---@field package _methods table<string, function>
 ---@field package _getters table<string, function>
+---@field package _MT      metatable
+---@field package _super_classes table<string, any?>
 
 ---@class ClassSpec<T>
 ---@field methods?  table<string, fun(self: T, ...): any>
@@ -13,19 +15,24 @@
 ---@field init?     fun(inst: table)
 ---@field teardown? fun(inst: table)
 
+-- A generic function can't be defined in-line below, but emmylua_ls resolves via the alias.
+---@alias Super fun<B>(super_class: CombinableClass<B>): B
+
 ---@class ClassBuilder
 ---@field extends fun(self: ClassBuilder, base: CombinableClass<any>): ClassBuilder
 ---@field with    fun(self: ClassBuilder, mixin: CombinableClass<any>): ClassBuilder
----@overload      fun<T>(spec?: ClassSpec<T>): CombinableClass<T>
+---@overload      fun<T>(spec?: ClassSpec<T>| fun(super: Super): ClassSpec<T>): CombinableClass<T>
 
 ---@class Class
----@field controllable ControllableClass
----@field monitor      MonitorClass
----@field readyaware   ReadyAwareClass
----@field removable    RemovableClass
----@field subscribable SubscribableClass
----@field of           fun(inst: table): CombinableClass<any>?
----@field teardown     fun(inst: table)
+---@field controllable  ControllableClass
+---@field emitter       EmitterClass
+---@field keyed_emitter KeyedEmitterClass
+---@field monitor       MonitorClass
+---@field readyaware    ReadyAwareClass
+---@field removable     RemovableClass
+---@field subscribable  SubscribableClass
+---@field of            fun(inst: table): CombinableClass<any>?
+---@field teardown      fun(inst: table)
 local Class = setmetatable({}, {
 	__index = function(self, k)
 		local mod = require("continuity.class." .. k)
@@ -35,11 +42,50 @@ local Class = setmetatable({}, {
 })
 
 ---@generic T
+---@param super_classes table<string, any?>
+---@param super_class CombinableClass<T>
+---@param base_name string
+---@return T
+local function super_of(super_classes, super_class, base_name)
+	local super = super_classes[super_class.name]
+	assert(super ~= nil, super_class.name .. " is not a super class of " .. base_name)
+	return super
+end
+
+---@param cls CombinableClass<any>
+local function make_super(cls)
+	return setmetatable({}, {
+		-- TODO: This super construction does not allow for getters to be called
+		__index = function(_, k)
+			assert(not cls._getters[k], "super cannot be used for getters")
+			return cls._methods[k]
+		end,
+	})
+end
+
+---@generic T
 ---@param chain { op: string, cls: CombinableClass<any> }[]
 ---@param name  string
----@param spec  ClassSpec<T>
+---@param spec  ClassSpec<T> | fun(super: Super): ClassSpec<T>
 ---@return CombinableClass<T>
 local function finalize(chain, name, spec)
+	---@type table<string, any?>
+	local super_classes = {}
+
+	for _, entry in ipairs(chain) do
+		local cls = entry.cls
+		super_classes[cls.name] = super_classes[cls.name] or make_super(cls)
+		for ancestor_name, ancestor_super in pairs(cls._super_classes) do
+			super_classes[ancestor_name] = super_classes[ancestor_name] or ancestor_super
+		end
+	end
+
+	if type(spec) == "function" then
+		spec = spec(function(super_class)
+			return super_of(super_classes, super_class, name)
+		end)
+	end
+
 	local own_methods = spec and spec.methods or {}
 	local own_getters = spec and spec.getters or {}
 	local own_init = spec and spec.init
@@ -129,6 +175,7 @@ local function finalize(chain, name, spec)
 		_methods = methods,
 		_getters = getters,
 		_MT = _MT,
+		_super_classes = super_classes,
 	}
 	result.new = function(inst)
 		inst = result.init(inst)

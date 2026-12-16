@@ -18,65 +18,78 @@
 local gears = require("gears")
 
 local class = require("continuity.class")
+local Emitter = require("continuity.class.emitter")
 local Subscribable = require("continuity.class.subscribable")
 
 ---@class MonitorClass : CombinableClass<Monitor<any, any>>
 ---@field new fun<T, O>(inst: table): Monitor<T, O>
 ---@overload fun<T, O>(inst: table): Monitor<T, O>
 local Monitor
-Monitor = class.new("Monitor"):extends(Subscribable)({
-	init = function(inst)
-		inst.state = nil
-		---@type boolean
-		inst._started = false
-		-- We inject onto the monitor to maintain the dot notation from the singleton definition.
-		if not inst.setup then
-			inst.setup = function(opts)
-				if inst._started then
-					gears.debug.print_warning(
-						(inst.name or "Unnamed") .. " monitor: setup() called more than once; ignoring"
-					)
-					return
-				end
-				inst._started = true
-				inst.backend = inst:configure(opts)
-				inst.backend:start(function(state)
-					if inst.on_update then
-						state = inst:on_update(state)
+Monitor = class.new("Monitor"):extends(Subscribable)(function(super)
+	return {
+		init = function(inst)
+			inst.state = nil
+			---@type boolean
+			inst._started = false
+			inst._ready = false
+			-- We inject onto the monitor to maintain the dot notation from the singleton definition.
+			if not inst.setup then
+				inst.setup = function(opts)
+					if inst._started then
+						gears.debug.print_warning(
+							(inst.name or "Unnamed") .. " monitor: setup() called more than once; ignoring"
+						)
+						return
 					end
-					inst:emit(state)
-				end)
-			end
-		end
-		if not inst.stop then
-			inst.stop = function()
-				inst._started = false
-				if inst.backend then
-					inst.backend:stop()
-					inst.backend = nil
-				end
-				Monitor.init(inst)
-				if inst.cleanup then
-					inst:cleanup()
+					inst._started = true
+					inst.backend = inst:configure(opts)
+					inst.backend:start(function(state)
+						if inst.on_update then
+							state = inst:on_update(state)
+						end
+						inst:emit(state)
+					end)
 				end
 			end
-		end
-	end,
-	methods = {
-		subscribe = function(self, cb, opts)
-			if self.state ~= nil then
-				cb(self.state)
+			if not inst.stop then
+				inst.stop = function()
+					inst._started = false
+					if inst.backend then
+						inst.backend:stop()
+						inst.backend = nil
+					end
+					Monitor.init(inst)
+					if inst.cleanup then
+						inst:cleanup()
+					end
+				end
 			end
-			return self._subs:add(cb, opts)
 		end,
-		weak_subscribe = function(self, cb, opts)
-			if self.state ~= nil then
-				cb(self.state)
-			end
-			return self._subs:weak_add(cb, opts)
-		end,
-	},
-})
+		methods = {
+			subscribe = function(self, cb, opts)
+				if self._ready then
+					cb(self.state)
+				end
+				return self._subs:add(cb, opts)
+			end,
+			weak_subscribe = function(self, cb, opts)
+				if self._ready then
+					cb(self.state)
+				end
+				return self._subs:weak_add(cb, opts)
+			end,
+			emit = function(self, state)
+				self._ready = true
+				super(Subscribable).emit(self, state)
+			end,
+			-- Subscribable.map would seed via f(nil) before the first state. The binding alone suffices:
+			-- weak_subscribe replays a known state, and the first state reaches subscribers.
+			map = function(self, f)
+				return super(Emitter).map(self, f)
+			end,
+		},
+	}
+end)
 
 ---@cast Monitor MonitorClass
 return Monitor
