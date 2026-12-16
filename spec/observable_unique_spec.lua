@@ -356,17 +356,8 @@ describe("Observable", function()
 				add(make_item("a1", "alpha"))
 				add(make_item("a2", "alpha"))
 
-				assert.equals("a1", unique:get("a1").id)
-			end)
-
-			it("returns the representative even when queried via a non-shown item id (First strategy)", function()
-				local unique = obs:unique(function(item)
-					return item.state
-				end)
-				add(make_item("a1", "alpha"))
-				add(make_item("a2", "alpha"))
-
-				assert.equals("a1", unique:get("a2").id)
+				assert.is_not_nil(unique:get("a1"))
+				assert.is_nil(unique:get("a2"))
 			end)
 
 			it("returns the last-added item for a known id (Last strategy)", function()
@@ -376,7 +367,8 @@ describe("Observable", function()
 				add(make_item("a1", "alpha"))
 				add(make_item("a2", "alpha"))
 
-				assert.equals("a2", unique:get("a1").id)
+				assert.is_nil(unique:get("a1"))
+				assert.is_not_nil(unique:get("a2"))
 			end)
 
 			it("returns nil for an unknown id", function()
@@ -384,6 +376,53 @@ describe("Observable", function()
 					return item.state
 				end)
 				assert.is_nil(unique:get("does_not_exist"))
+			end)
+
+			it("returns the next item after the representative is removed (First strategy)", function()
+				local unique = obs:unique(function(item)
+					return item.state
+				end)
+				local a2 = make_item("a2", "alpha")
+				add(make_item("a1", "alpha"))
+				add(a2)
+
+				remove("a1")
+
+				assert.is_nil(unique:get("a1"))
+				assert.equals(a2, unique:get("a2"))
+			end)
+
+			it("returns the previous item after the representative is removed (Last strategy)", function()
+				local unique = obs:unique(function(item)
+					return item.state
+				end, Observable.UniqueStrategy.Last)
+				local a1 = make_item("a1", "alpha")
+				add(a1)
+				add(make_item("a2", "alpha"))
+
+				remove("a2")
+
+				assert.is_nil(unique:get("a2"))
+				assert.equals(a1, unique:get("a1"))
+			end)
+		end)
+
+		describe("iter()", function()
+			it("yields the new representative after a hand-over", function()
+				local unique = obs:unique(function(item)
+					return item.state
+				end)
+				local a2 = make_item("a2", "alpha")
+				add(make_item("a1", "alpha"))
+				add(a2)
+
+				remove("a1")
+
+				local seen = {}
+				for key, value in unique:iter() do
+					seen[key] = value
+				end
+				assert.same({ a2 = a2 }, seen)
 			end)
 		end)
 

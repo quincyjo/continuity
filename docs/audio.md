@@ -441,8 +441,8 @@ audio.inputs.additions:subscribe(function(event)
     end)
 
     -- Fires when this input is removed.
-    handle.removal:subscribe(function(removed_id)
-        print("removed:", removed_id)
+    handle.removal:subscribe(function()
+        print("removed:", id)
     end)
 
     -- Control methods.

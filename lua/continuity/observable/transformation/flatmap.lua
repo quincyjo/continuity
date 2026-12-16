@@ -8,66 +8,80 @@ local Wrapped = class.union("FlatmapWrapper", Subscribable, Removable)
 
 local Flatmap = {}
 
----@generic T, S
----@param observable Observable<T>
----@param mapper fun(observed: T): S[]
----@return Observable<S>
+---@generic K, V, K2, V2
+---@param observable Observable<K, V>
+---@param mapper fun(observed: V): V2[]
+---@return Observable<K2, V2>
 function Flatmap.new(observable, mapper)
 	local self = Observable({})
-	---@type table<string, table<string, true>?>
-	local ids_map = {}
+	-- Upstream key -> set of output keys (each output's `id`, until M2).
+	---@type table<any, table<any, true>?>
+	local keys_map = {}
+	---@type table<any, true|nil?>
+	local owned = {}
 
 	local function wrap(item)
-		if not item.removal then
-			return Wrapped(item)
+		if not class.instance_of(item, Removable) then
+			local wrapped = Wrapped(item)
+			owned[wrapped] = true
+			return wrapped
 		end
 		return item
 	end
 
-	local function on_addition(observed)
-		local outputs = mapper(observed)
-		local ids = {}
-		for _, output in ipairs(outputs) do
-			output = wrap(output)
-			self:add(output)
-			ids[output.id] = true
-		end
-		ids_map[observed.id] = ids
+	local function insert(output)
+		output = wrap(output)
+		Transformation.insert(self, output.id, output)
 	end
 
-	local function on_update(observed)
-		local new_outputs = mapper(observed)
-		local old_ids = ids_map[observed.id] or {}
-
-		local new_by_id = {}
-		for _, output in ipairs(new_outputs) do
-			new_by_id[output.id] = output
+	local function drop(output_key)
+		local removed = self:remove(output_key)
+		if removed and owned[removed] then
+			owned[removed] = nil
+			class.teardown(removed)
 		end
+	end
 
-		local new_ids = {}
-		for _, output in ipairs(new_outputs) do
-			new_ids[output.id] = true
-			if old_ids[output.id] then
-				self:update(output.id, output.state)
+	local function on_addition(key, observed)
+		local keys = {}
+		for _, output in ipairs(mapper(observed)) do
+			insert(output)
+			keys[output.id] = true
+		end
+		keys_map[key] = keys
+	end
+
+	local function on_update(key, observed)
+		local old_keys = keys_map[key] or {}
+		local new_keys = {}
+		for _, output in ipairs(mapper(observed)) do
+			new_keys[output.id] = true
+			if old_keys[output.id] then
+				local current = self:get(output.id)
+				-- A mapper that passes an upstream item through returns the item that already emitted.
+				if current ~= nil and output ~= current then
+					current:emit(output.state)
+				end
+				Transformation.notify_update(self, output.id, current)
 			else
-				self:add(wrap(output))
+				insert(output)
 			end
 		end
 
-		for id in pairs(old_ids) do
-			if not new_by_id[id] then
-				self:remove(id)
+		for output_key in pairs(old_keys) do
+			if not new_keys[output_key] then
+				drop(output_key)
 			end
 		end
 
-		ids_map[observed.id] = new_ids
+		keys_map[key] = new_keys
 	end
 
-	local function on_removal(id)
-		for output_id in pairs(ids_map[id] or {}) do
-			self:remove(output_id)
+	local function on_removal(key)
+		for output_key in pairs(keys_map[key] or {}) do
+			drop(output_key)
 		end
-		ids_map[id] = nil
+		keys_map[key] = nil
 	end
 
 	return Transformation.new(observable, self, {

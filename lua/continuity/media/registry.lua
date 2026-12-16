@@ -44,11 +44,11 @@
 ---@field start fun(self: Backend, reg: SourceRegistrar)
 ---@field stop  fun(self: Backend)
 
----@class Registry : Observable<MediaSource>
+---@class Registry : Observable<string, MediaSource>
 ---@field on_playback_action fun(cb: fun(source: MediaSource, action: PlaybackAction)): fun()
 ---@field PlaybackAction     table<string, PlaybackAction>
 
----@class RegistryInternal : Registry, ObservableInternal<MediaSourceInternal, MediaState>
+---@class RegistryInternal : Registry, ObservableInternal<string, MediaSourceInternal, MediaState>
 
 local Controllable = require("continuity.class.controllable")
 local Observable = require("continuity.observable")
@@ -312,7 +312,7 @@ function registry.new()
 				or nil,
 		})
 
-		r:add(source)
+		r:add(source_id, source)
 	end
 
 	---@param source_id string
@@ -412,9 +412,9 @@ function registry.new()
 			end
 		end
 
-		-- Material change: Observable fires per-source _subs and collection on_updated callbacks.
+		-- Material change: Emit the state change to the source.
 		if not pos_only then
-			r:update(source_id, source.state)
+			source:emit(source.state)
 		end
 	end
 
@@ -425,7 +425,7 @@ function registry.new()
 		end
 		state.source_capapabilities[source_id] = nil
 		state.pre_mute_volumes[source_id] = nil
-		r:remove(source_id)
+		class.teardown(r:get(source_id))
 	end
 
 	---@param source_id string

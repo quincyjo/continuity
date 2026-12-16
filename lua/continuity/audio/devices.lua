@@ -16,9 +16,9 @@ local class = require("continuity.class")
 --- function to pair it with a specific runtime backend, returning the device
 --- handles.
 ---@generic T : DeviceHandle
----@return Observable<T>, fun(api_sub: SinkApi|SourceApi): DeviceHandles
+---@return Observable<string, T>, fun(api_sub: SinkApi|SourceApi): DeviceHandles
 function devices.new()
-	---@type ObservableInternal<AudioHandleInternal, AudioState>
+	---@type ObservableInternal<string, AudioHandleInternal, AudioState>
 	local observable = Observable()
 
 	---@type SinkApi|SourceApi|nil
@@ -32,7 +32,7 @@ function devices.new()
 		handle.state.level = level
 		handle.state.muted = muted
 		if changed then
-			observable:update(handle.id, handle.state)
+			handle:emit(handle.state)
 		end
 		-- emmylua_ls 0.25.1 ignores subclass overrides, ignored until fixed upstream (fixed in main).
 		---@diagnostic disable-next-line: undefined-field
@@ -146,12 +146,15 @@ function devices.new()
 			end
 			device_handles.update(id, initial_state or {})
 		else
-			observable:add(AudioDevice({
-				id = id,
-				name = meta and meta.name,
-				description = meta and meta.description,
-				state = initial_state or { level = 0, muted = false },
-			}))
+			observable:add(
+				id,
+				AudioDevice({
+					id = id,
+					name = meta and meta.name,
+					description = meta and meta.description,
+					state = initial_state or { level = 0, muted = false },
+				})
+			)
 		end
 	end
 
@@ -161,12 +164,12 @@ function devices.new()
 			return
 		end
 		if full_state_changed(handle.state, new_state) then
-			observable:update(id, new_state)
+			handle:emit(new_state)
 		end
 	end
 
 	function device_handles.remove(id)
-		observable:remove(id)
+		class.teardown(observable:get(id))
 	end
 
 	function device_handles.patch(id, partial)
@@ -184,7 +187,7 @@ function devices.new()
 			for k, v in pairs(partial) do
 				handle.state[k] = v
 			end
-			observable:update(id, handle.state)
+			handle:emit(handle.state)
 		end
 		return handle.state, { name = handle.name, description = handle.description }
 	end

@@ -64,8 +64,8 @@ KeyedEmitter is an `Emitter` which represents many individually identifiable
 event streams. Each key gets its own independent debounce window and lifecycle,
 but subscribers register once and receive events for every key. Events are a
 tuple of the event's id and its value. `Observable`'s
-`additions`/`updates`/`removals` (below) are each a `KeyedEmitter`, keyed by
-item `id`.
+`additions`/`updates`/`removals` (below) are each a `KeyedEmitter`, keyed by the
+item's key in the collection.
 
 ```lua
 some_keyed_emitter:subscribe(function(event)
@@ -207,9 +207,20 @@ end
 
 ## Observable
 
-An Observable represents a mutable collection of individually subscribable
-items. It emits events when items are added or removed from the collection as
-well as when they are updated.
+```lua
+---@class Observable<K, V>
+```
+
+An Observable represents a mutable, keyed collection of individually
+subscribable items: a map from keys of type `K` to items of type `V`. It emits
+events when items are added or removed from the collection as well as when they
+are updated. Event ids are the items' keys.
+
+The Observable listens to its items. When an item emits new state (its own
+`emit`, for example after a backend reports a change), `updates` fires for that
+item's key. When an item is torn down, wherever that happens, the Observable
+drops it and `removals` fires. Removing an item from an Observable does not tear
+the item down: the Observable is a view of the items, not their owner.
 
 | Method      | Description                                                                             |
 | ----------- | --------------------------------------------------------------------------------------- |
@@ -217,7 +228,8 @@ well as when they are updated.
 | `updates`   | A `KeyedEmitter` that emits a `KeyedEvent` (`.value` the item) when an item is updated. |
 | `removals`  | A `KeyedEmitter` that emits a `KeyedEvent` (`.value` nil) when an item is removed.      |
 | `all()`     | Return a snapshot array of all current items.                                           |
-| `get(id)`   | Return the item with the given `id`, or `nil`.                                          |
+| `get(key)`  | Return the item under the given key, or `nil`.                                          |
+| `iter()`    | Iterator over key value pairs.                                                          |
 
 `additions:subscribe`/`updates:subscribe` accept `opts.debounce` (seconds), the
 same option `KeyedEmitter` describes above. Debounce is per-item: timers for
@@ -294,13 +306,14 @@ end)
 ### Removable
 
 Removable is a mixin that describes an entity that is transient. It allows
-subscribing to the event that fires at the end of its lifecycle, such as when an
-item is dropped from an `Observable`, without needing to filter
-`Observable.removals` by id.
+subscribing to the event that fires at the end of its lifecycle, when it is torn
+down (for example, when the device an audio input represents disappears),
+without needing to filter `Observable.removals` by key. Every `Observable`
+holding the item drops it at the same moment.
 
-| Method    | Description                                                                  |
-| --------- | ---------------------------------------------------------------------------- |
-| `removal` | An `Emitter` firing the item's `id` at most once, when this item is removed. |
+| Method    | Description                                                                      |
+| --------- | -------------------------------------------------------------------------------- |
+| `removal` | An `Emitter` firing at most once, with no argument, when this item is torn down. |
 
 ```lua
 audio.inputs.additions:subscribe(function(event)
@@ -315,8 +328,7 @@ end)
 
 **Legacy API:** `on_removed(cb)` and `weak_on_removed(cb)` are deprecated
 equivalents of `removal:subscribe` and `removal:weak_subscribe`. They still work
-in **v0.4.0**, but are scheduled for removal in the first release **>= v0.5.0**
-— new code should use `removal` directly.
+in **v0.4.0**, but are scheduled for removal in the first release **>= v0.5.0**.
 
 ## Controllable
 

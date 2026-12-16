@@ -156,5 +156,27 @@ describe("Observable", function()
 				assert.not_equals("a", removed_id)
 			end)
 		end)
+
+		describe("passing upstream items through", function()
+			it("follows an identity mapper's item emits once, without re-emitting on the item", function()
+				local item = make_item("a", 1)
+				add(item)
+				local mapped = obs:map(function(x)
+					return x
+				end)
+				local updates = 0
+				mapped.updates:subscribe(function()
+					updates = updates + 1
+				end)
+				local own = 0
+				item:subscribe(function()
+					own = own + 1
+				end)
+				item:emit(2)
+				assert.equals(1, updates)
+				assert.equals(1, own)
+				assert.equals(item, mapped:get("a"))
+			end)
+		end)
 	end)
 end)

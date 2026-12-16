@@ -205,5 +205,27 @@ describe("Observable", function()
 				assert.equals("a_1", removed_ids[1])
 			end)
 		end)
+
+		describe("passing upstream items through", function()
+			it("follows an identity mapper's item emits once, without re-emitting on the item", function()
+				local item = make_item("a", 1)
+				add(item)
+				local flat = obs:flatmap(function(x)
+					return { x }
+				end)
+				local updates = 0
+				flat.updates:subscribe(function()
+					updates = updates + 1
+				end)
+				local own = 0
+				item:subscribe(function()
+					own = own + 1
+				end)
+				item:emit(2)
+				assert.equals(1, updates)
+				assert.equals(1, own)
+				assert.equals(item, flat:get("a"))
+			end)
+		end)
 	end)
 end)
