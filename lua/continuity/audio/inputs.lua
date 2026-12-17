@@ -12,7 +12,7 @@
 ---@field role      string?
 ---@field binary    string?
 
----@class SinkInputHandle : Subscribable<SinkInputState>, Controllable<SinkInputState>, Removable
+---@class SinkInputHandle : AudioControls, Subscribable<SinkInputState>, Controllable<SinkInputState>, Removable
 ---@field id          string
 ---@field app_name    string?
 ---@field icon_name   string?
@@ -29,10 +29,6 @@
 ---@field update fun(id: string, state: SinkInputState)
 ---@field remove fun(id: string)
 
----@class InputCollection : Observable<SinkInputHandle>
-
----@class InputCollectionInternal : InputCollection, ObservableInternal<SinkInputHandleInternal, SinkInputState>
-
 local Observable = require("continuity.observable")
 local Subscribable = require("continuity.class.subscribable")
 local Controllable = require("continuity.class.controllable")
@@ -41,22 +37,93 @@ local class = require("continuity.class")
 
 local inputs = {}
 
----@return InputCollection, fun(api_sub: SinkInputApi): InputHandles
+---@return Observable<SinkInputHandle>, fun(api_sub: SinkInputApi): InputHandles
 function inputs.new()
+	---@type ObservableInternal<SinkInputHandleInternal, SinkInputState>
+	local observable = Observable()
+
+	---@type SinkInputApi|nil
+	local api_sub
+
+	local handles = {}
+
+	---@param handle SinkInputHandleInternal
+	---@param level AudioLevel
+	---@param muted boolean
+	local function update_level_muted(handle, level, muted)
+		local changed = handle.state.level ~= level or handle.state.muted ~= muted
+		handle.state.level = level
+		handle.state.muted = muted
+		if changed then
+			observable:update(handle.id, handle.state)
+		end
+		-- emmylua_ls 0.25.1 ignores subclass overrides, ignored until fixed upstream (fixed in main).
+		---@diagnostic disable-next-line: undefined-field
+		handle.actions:emit(handle.state)
+	end
+
 	---@type CombinableClass<SinkInputHandleInternal>
 	local SinkInputHandle = class.new("SinkInputHandle"):with(Subscribable):with(Controllable):with(Removable)({
 		methods = {
-			adjust_perc = function() end,
-			set_perc = function() end,
-			toggle_mute = function() end,
-			move_to = function() end,
+			---@param self SinkInputHandleInternal
+			---@param delta integer
+			adjust_perc = function(self, delta)
+				if not api_sub then
+					return
+				end
+				if delta > 0 and delta + self.state.level > 100 then
+					delta = 100 - self.state.level
+				elseif delta < 0 and delta + self.state.level < 0 then
+					delta = 0 - self.state.level
+				end
+				if delta == 0 then
+					---@diagnostic disable-next-line: undefined-field
+					self.actions:emit(self.state)
+					return
+				end
+				api_sub.adjust_perc(self.id, delta, function(level, muted)
+					update_level_muted(self, level, muted)
+				end)
+			end,
+			---@param self SinkInputHandleInternal
+			---@param value integer
+			set_perc = function(self, value)
+				if not api_sub then
+					return
+				end
+				value = math.max(0, math.min(100, math.floor(value + 0.5)))
+				api_sub.set_perc(self.id, value, function(level, muted)
+					update_level_muted(self, level, muted)
+				end)
+			end,
+			---@param self SinkInputHandleInternal
+			toggle_mute = function(self)
+				if not api_sub then
+					return
+				end
+				api_sub.toggle(self.id, function(level, muted)
+					update_level_muted(self, level, muted)
+				end)
+			end,
+			---@param self SinkInputHandleInternal
+			---@param target SinkHandle|string|integer
+			move_to = function(self, target)
+				if not api_sub then
+					return
+				end
+				local sink_id
+				if type(target) == "string" or type(target) == "number" then
+					sink_id = target
+				else
+					sink_id = target.id
+				end
+				api_sub.move(self.id, sink_id, function()
+					---@diagnostic disable-next-line: undefined-field
+					self.actions:emit(self.state)
+				end)
+			end,
 		},
 	})
-
-	---@type InputCollectionInternal
-	local observable = Observable()
-
-	local handles = {}
 
 	function handles.add(id, initial_state, meta)
 		local handle = SinkInputHandle({
@@ -95,64 +162,8 @@ function inputs.new()
 		end
 	end
 
-	local function bind(api_sub)
-		local function update_level_muted(handle, level, muted)
-			local changed = handle.state.level ~= level or handle.state.muted ~= muted
-			handle.state.level = level
-			handle.state.muted = muted
-			if changed then
-				observable:update(handle.id, handle.state)
-			end
-			handle.actions:emit(handle.state)
-		end
-
-		---@param self SinkInputHandleInternal
-		---@param delta number
-		SinkInputHandle._methods.adjust_perc = function(self, delta)
-			if delta > 0 and delta + self.state.level > 100 then
-				delta = 100 - self.state.level
-			elseif delta < 0 and delta + self.state.level < 0 then
-				delta = -self.state.level
-			end
-			if delta == 0 then
-				self.actions:emit(self.state)
-				return
-			end
-			api_sub.adjust_perc(self.id, delta, function(level, muted)
-				update_level_muted(self, level, muted)
-			end)
-		end
-
-		---@param self SinkInputHandleInternal
-		---@param value number
-		SinkInputHandle._methods.set_perc = function(self, value)
-			value = math.max(0, math.min(100, math.floor(value + 0.5)))
-			api_sub.set_perc(self.id, value, function(level, muted)
-				update_level_muted(self, level, muted)
-			end)
-		end
-
-		---@param self SinkInputHandleInternal
-		SinkInputHandle._methods.toggle_mute = function(self)
-			api_sub.toggle(self.id, function(level, muted)
-				update_level_muted(self, level, muted)
-			end)
-		end
-
-		---@param self SinkInputHandleInternal
-		---@param target SinkHandle|string
-		SinkInputHandle._methods.move_to = function(self, target)
-			local sink_id
-			if type(target) == "table" then
-				sink_id = target.id
-			else
-				sink_id = target
-			end
-			api_sub.move(self.id, sink_id, function()
-				self.actions:emit(self.state)
-			end)
-		end
-
+	local function bind(api)
+		api_sub = api
 		return handles
 	end
 
