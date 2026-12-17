@@ -81,7 +81,8 @@ describe("Subscriptions", function()
 	end)
 
 	describe("subscribing during fire", function()
-		-- Adding to a table during a `pairs` traversal is undefined in Lua; `fire` dispatches over a snapshot.
+		-- Adding to a table during a `pairs` traversal is undefined in Lua, so a subscription made during `fire` is
+		-- held back until the outermost `fire` ends.
 		local function adds_many_during_fire(subs, method)
 			local late_calls = 0
 			local late = {}
@@ -143,6 +144,123 @@ describe("Subscriptions", function()
 			subs:fire("x")
 
 			assert.equals(1, calls)
+		end)
+
+		it("a callback added during a nested fire first receives the event after the outermost fire", function()
+			local subs = Subscriptions()
+			local late_events = {}
+			local nested = false
+			subs:add(function(v)
+				if v == "outer" and not nested then
+					nested = true
+					subs:add(function(e)
+						late_events[#late_events + 1] = e
+					end)
+					subs:fire("inner")
+				end
+			end)
+
+			subs:fire("outer")
+			subs:fire("next")
+
+			assert.same({ "next" }, late_events)
+		end)
+
+		it("a callback added and removed during the same fire is never called", function()
+			local subs = Subscriptions()
+			local late_calls = 0
+			local first = true
+			subs:add(function()
+				if first then
+					first = false
+					local unsub = subs:add(function()
+						late_calls = late_calls + 1
+					end)
+					unsub()
+				end
+			end)
+
+			subs:fire("x")
+			subs:fire("y")
+
+			assert.equals(0, late_calls)
+		end)
+
+		it("counts a subscription made during fire as present", function()
+			local subs = Subscriptions()
+			local empty_during
+			local unsub_self
+			unsub_self = subs:add(function()
+				unsub_self()
+				subs:add(function() end)
+				empty_during = subs.is_empty
+			end)
+
+			subs:fire("x")
+
+			assert.is_false(empty_during)
+			assert.is_false(subs.is_empty)
+		end)
+
+		it("a debounced pool created during fire does not receive that fire", function()
+			local gears = require("gears")
+			gears._created = {}
+			local subs = Subscriptions()
+			local received = {}
+			local first = true
+			subs:add(function()
+				if first then
+					first = false
+					subs:add(function(v)
+						received[#received + 1] = v
+					end, { debounce = 0.05 })
+				end
+			end)
+
+			subs:fire("x")
+			assert.equals(0, gears._created[1].again_count or 0)
+
+			subs:fire("y")
+			gears._created[1]:fire()
+			assert.same({ "y" }, received)
+		end)
+
+		it("a callback that raises does not hold back later subscriptions", function()
+			local subs = Subscriptions()
+			local unsub_bad = subs:add(function()
+				error("boom")
+			end)
+			assert.has_error(function()
+				subs:fire("x")
+			end)
+			unsub_bad()
+
+			local calls = 0
+			subs:add(function()
+				calls = calls + 1
+			end)
+			subs:fire("y")
+
+			assert.equals(1, calls)
+		end)
+
+		it("allocates nothing per fire when no callback subscribes during it", function()
+			local subs = Subscriptions()
+			for _ = 1, 5 do
+				subs:add(function() end)
+				subs:weak_add(function() end)
+			end
+			subs:fire(1) -- warm up
+			collectgarbage("collect")
+			collectgarbage("stop")
+			local before = collectgarbage("count")
+			for _ = 1, 1000 do
+				subs:fire(1)
+			end
+			local grown = collectgarbage("count") - before
+			collectgarbage("restart")
+
+			assert.is_true(grown < 16, ("grew %.1f KiB over 1000 fires"):format(grown))
 		end)
 	end)
 

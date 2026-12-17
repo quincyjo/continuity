@@ -23,6 +23,66 @@
 
 local class = require("continuity.class")
 
+local function new_weak()
+	return setmetatable({}, { __mode = "k" })
+end
+
+-- Calls every subscriber once. Runs while `_depth > 0`, so `add`, `weak_add` and `debounced` hold new
+-- subscriptions in the pending tables rather than adding to the tables traversed here (adding to a table during a
+-- `pairs` traversal is undefined in Lua; removing is allowed). The lookups skip anything removed mid-dispatch,
+-- including by a teardown that replaced the tables.
+local function dispatch(self, ...)
+	for cb in pairs(self._strong) do
+		if self._strong[cb] then
+			cb(...)
+		end
+	end
+	for cb in pairs(self._weak) do
+		if self._weak[cb] then
+			cb(...)
+		end
+	end
+	for debounce, debounced in pairs(self._debounced) do
+		if self._debounced[debounce] == debounced then
+			debounced:fire(...)
+		end
+	end
+end
+
+-- Adds a traceback to a string error once, so a nested `fire` does not stack them; other error values pass
+-- through unchanged.
+local function with_traceback(err)
+	if type(err) == "string" and not err:find("\nstack traceback:", 1, true) then
+		return debug.traceback(err, 2)
+	end
+	return err
+end
+
+-- Moves the subscriptions made during dispatch into the live tables, once no dispatch is running.
+local function merge_pending(self)
+	if self._closing then
+		return
+	end
+	if next(self._pending_strong) then
+		for cb in pairs(self._pending_strong) do
+			self._strong[cb] = true
+		end
+		self._pending_strong = {}
+	end
+	if next(self._pending_weak) then
+		for cb in pairs(self._pending_weak) do
+			self._weak[cb] = true
+		end
+		self._pending_weak = new_weak()
+	end
+	if next(self._pending_pools) then
+		for debounce, debounced in pairs(self._pending_pools) do
+			self._debounced[debounce] = debounced
+		end
+		self._pending_pools = {}
+	end
+end
+
 ---@class SubscriptionsClass : CombinableClass<Subscriptions<any>>
 ---@field debounced DebouncedSubscriptionsClass
 ---@field new fun<T>(opts?: SubscriptionsOpts): Subscriptions<T>
@@ -33,17 +93,28 @@ Subscriptions = class.new("Subscriptions")({
 	init = function(inst)
 		inst._debounced = {}
 		inst._strong = {}
-		inst._weak = setmetatable({}, { __mode = "k" })
+		inst._weak = new_weak()
 		inst._closing = false
 		inst._flush_cbs = {}
+		-- How many `fire` calls are dispatching, and the subscriptions made meanwhile.
+		inst._depth = 0
+		inst._pending_strong = {}
+		inst._pending_weak = new_weak()
+		inst._pending_pools = {}
 	end,
 	teardown = function(inst)
 		for _, debounced in pairs(inst._debounced) do
 			debounced:cancel()
 		end
+		for _, debounced in pairs(inst._pending_pools) do
+			debounced:cancel()
+		end
 		inst._debounced = {}
 		inst._strong = {}
-		inst._weak = setmetatable({}, { __mode = "k" })
+		inst._weak = new_weak()
+		inst._pending_strong = {}
+		inst._pending_weak = new_weak()
+		inst._pending_pools = {}
 		inst._closing = true
 		if inst.on_closed then
 			inst.on_closed()
@@ -51,13 +122,19 @@ Subscriptions = class.new("Subscriptions")({
 	end,
 	methods = {
 		debounced = function(self, debounce)
-			if self._debounced[debounce] then
-				return self._debounced[debounce]
+			local existing = self._debounced[debounce] or self._pending_pools[debounce]
+			if existing then
+				return existing
 			end
 			local debounced = Subscriptions.debounced(debounce, function()
 				self._debounced[debounce] = nil
+				self._pending_pools[debounce] = nil
 			end)
-			self._debounced[debounce] = debounced
+			if self._depth > 0 then
+				self._pending_pools[debounce] = debounced
+			else
+				self._debounced[debounce] = debounced
+			end
 			return debounced
 		end,
 		add = function(self, cb, opts)
@@ -65,9 +142,14 @@ Subscriptions = class.new("Subscriptions")({
 				return function() end
 			end
 			if not opts or not opts.debounce then
-				self._strong[cb] = true
+				if self._depth > 0 then
+					self._pending_strong[cb] = true
+				else
+					self._strong[cb] = true
+				end
 				return function()
 					self._strong[cb] = nil
+					self._pending_strong[cb] = nil
 				end
 			else
 				return self:debounced(opts.debounce):add(cb)
@@ -78,9 +160,14 @@ Subscriptions = class.new("Subscriptions")({
 				return function() end
 			end
 			if not opts or not opts.debounce then
-				self._weak[cb] = true
+				if self._depth > 0 then
+					self._pending_weak[cb] = true
+				else
+					self._weak[cb] = true
+				end
 				return function()
 					self._weak[cb] = nil
+					self._pending_weak[cb] = nil
 				end
 			else
 				return self:debounced(opts.debounce):weak_add(cb)
@@ -96,33 +183,14 @@ Subscriptions = class.new("Subscriptions")({
 				end
 				return
 			end
-			-- Dispatch over a snapshot: a callback may subscribe or unsubscribe others, and adding to a table during a
-			-- `pairs` traversal is undefined. A callback added during this fire first receives the next one; one
-			-- removed during it is skipped.
-			local strong, weak, pools = {}, {}, {}
-			for cb in pairs(self._strong) do
-				strong[#strong + 1] = cb
+			self._depth = self._depth + 1
+			local ok, err = xpcall(dispatch, with_traceback, self, ...)
+			self._depth = self._depth - 1
+			if self._depth == 0 then
+				merge_pending(self)
 			end
-			for cb in pairs(self._weak) do
-				weak[#weak + 1] = cb
-			end
-			for debounce, debounced in pairs(self._debounced) do
-				pools[#pools + 1] = { debounce, debounced }
-			end
-			for _, cb in ipairs(strong) do
-				if self._strong[cb] then
-					cb(...)
-				end
-			end
-			for _, cb in ipairs(weak) do
-				if self._weak[cb] then
-					cb(...)
-				end
-			end
-			for _, pool in ipairs(pools) do
-				if self._debounced[pool[1]] == pool[2] then
-					pool[2]:fire(...)
-				end
+			if not ok then
+				error(err, 0)
 			end
 			if self.single_shot then
 				self:flush()
@@ -173,10 +241,15 @@ Subscriptions = class.new("Subscriptions")({
 	},
 	getters = {
 		is_empty = function(self)
-			if next(self._strong) or next(self._weak) then
+			if next(self._strong) or next(self._weak) or next(self._pending_strong) or next(self._pending_weak) then
 				return false
 			end
 			for _, debounced in pairs(self._debounced) do
+				if debounced.non_empty then
+					return false
+				end
+			end
+			for _, debounced in pairs(self._pending_pools) do
 				if debounced.non_empty then
 					return false
 				end

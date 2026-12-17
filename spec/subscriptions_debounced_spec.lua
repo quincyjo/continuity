@@ -46,6 +46,28 @@ describe("DebouncedSubscriptions", function()
 			timer():fire()
 			assert.equals(50, late_calls)
 		end)
+
+		it("a callback that raises during a delivery does not hold back later subscriptions", function()
+			-- Keeps the pool non-empty, so unsubscribing the raising callback does not stop the timer.
+			debounced:add(function() end)
+			local unsub_bad = debounced:add(function()
+				error("boom")
+			end)
+			debounced:fire("x")
+			assert.has_error(function()
+				timer():fire()
+			end)
+			unsub_bad()
+
+			local calls = 0
+			debounced:add(function()
+				calls = calls + 1
+			end)
+			debounced:fire("y")
+			timer():fire()
+
+			assert.equals(1, calls)
+		end)
 	end)
 
 	describe("add", function()

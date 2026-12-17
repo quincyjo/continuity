@@ -16,6 +16,48 @@ local unpack = unpack or table.unpack
 
 local gears = require("gears")
 
+local function new_weak()
+	return setmetatable({}, { __mode = "k" })
+end
+
+-- Adds a traceback to a string error once; other error values pass through unchanged.
+local function with_traceback(err)
+	if type(err) == "string" and not err:find("\nstack traceback:", 1, true) then
+		return debug.traceback(err, 2)
+	end
+	return err
+end
+
+-- Calls every subscriber with the pending event. Runs while `_depth > 0`, so `add` and `weak_add` hold new
+-- subscriptions in the pending tables (adding to a table during a `pairs` traversal is undefined in Lua).
+local function deliver(self)
+	for cb in pairs(self._strong) do
+		if self._strong[cb] then
+			cb(unpack(self._event))
+		end
+	end
+	for cb in pairs(self._weak) do
+		if self._weak[cb] then
+			cb(unpack(self._event))
+		end
+	end
+end
+
+local function merge_pending(self)
+	if next(self._pending_strong) then
+		for cb in pairs(self._pending_strong) do
+			self._strong[cb] = true
+		end
+		self._pending_strong = {}
+	end
+	if next(self._pending_weak) then
+		for cb in pairs(self._pending_weak) do
+			self._weak[cb] = true
+		end
+		self._pending_weak = new_weak()
+	end
+end
+
 ---@class DebouncedSubscriptionsClass
 ---@overload fun<T>(debounce: number, when_empty?: fun()): DebouncedSubscriptions<T>
 local DebouncedSubscriptions = {}
@@ -24,11 +66,14 @@ local methods = {}
 local getters = {}
 
 function getters.is_empty(self)
-	return not next(self._strong) and not next(self._weak)
+	return not next(self._strong)
+		and not next(self._weak)
+		and not next(self._pending_strong)
+		and not next(self._pending_weak)
 end
 
 function getters.non_empty(self)
-	return not not (next(self._strong) or next(self._weak))
+	return not getters.is_empty(self)
 end
 
 function getters.pending(self)
@@ -47,20 +92,30 @@ local function clear_if_empty(self)
 end
 
 function methods.add(self, cb)
-	self._strong[cb] = true
+	if self._depth > 0 then
+		self._pending_strong[cb] = true
+	else
+		self._strong[cb] = true
+	end
 	return function()
-		if self._strong[cb] then
+		if self._strong[cb] or self._pending_strong[cb] then
 			self._strong[cb] = nil
+			self._pending_strong[cb] = nil
 			clear_if_empty(self)
 		end
 	end
 end
 
 function methods.weak_add(self, cb)
-	self._weak[cb] = true
+	if self._depth > 0 then
+		self._pending_weak[cb] = true
+	else
+		self._weak[cb] = true
+	end
 	return function()
-		if self._weak[cb] then
+		if self._weak[cb] or self._pending_weak[cb] then
 			self._weak[cb] = nil
+			self._pending_weak[cb] = nil
 			clear_if_empty(self)
 		end
 	end
@@ -120,9 +175,13 @@ function DebouncedSubscriptions.new(debounce, when_empty)
 	local debounced = setmetatable({
 		_event = {},
 		_strong = {},
-		_weak = setmetatable({}, { __mode = "k" }),
+		_weak = new_weak(),
 		_when_empty = when_empty,
 		_flush_cbs = {},
+		-- Whether a delivery is running, and the subscriptions made meanwhile.
+		_depth = 0,
+		_pending_strong = {},
+		_pending_weak = new_weak(),
 	}, DebouncedSubscriptions.MT)
 	debounced._timer = gears.timer.new({
 		timeout = debounce,
@@ -134,23 +193,14 @@ function DebouncedSubscriptions.new(debounce, when_empty)
 					when_empty()
 				end
 			else
-				-- Dispatch over a snapshot, as `Subscriptions.fire` does.
-				local strong, weak = {}, {}
-				for cb in pairs(debounced._strong) do
-					strong[#strong + 1] = cb
+				debounced._depth = debounced._depth + 1
+				local ok, err = xpcall(deliver, with_traceback, debounced)
+				debounced._depth = debounced._depth - 1
+				if debounced._depth == 0 then
+					merge_pending(debounced)
 				end
-				for cb in pairs(debounced._weak) do
-					weak[#weak + 1] = cb
-				end
-				for _, cb in ipairs(strong) do
-					if debounced._strong[cb] then
-						cb(unpack(debounced._event))
-					end
-				end
-				for _, cb in ipairs(weak) do
-					if debounced._weak[cb] then
-						cb(unpack(debounced._event))
-					end
+				if not ok then
+					error(err, 0)
 				end
 			end
 			if #debounced._flush_cbs > 0 then
