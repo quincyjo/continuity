@@ -18,11 +18,11 @@
 ---@field all             fun(self: Observable<K, V>): V[]
 ---@field get             fun(self: Observable<K, V>, key: K): V|nil
 ---@field iter            fun(self: Observable<K, V>): fun(): K, V
----@field group_by        fun<G>(self: Observable<K, V>, group_by: fun(observed: V): G): Observable<G, Group<G, V>>
----@field unique          fun<T>(self: Observable<K, V>, unique_by: fun(observed: V): T, strategy: nil|UniqueStrategy): Observable<K, V>
----@field map             fun<K2, V2>(self: Observable<K, V>, mapper: fun(observed: V): V2): Observable<K2, V2>
----@field flatmap         fun<K2, V2>(self: Observable<K, V>, mapper: fun(observed: V): V2[]): Observable<K2, V2>
----@field filter          fun(self: Observable<K, V>, predicate: fun(observed: V): boolean): Observable<K, V>
+---@field group_by        fun<G>(self: Observable<K, V>, group_by: fun(key: K, value: V): G): Observable<G, Group<G, V>>
+---@field unique          fun<T>(self: Observable<K, V>, unique_by: fun(key: K, value: V): T, strategy: nil|UniqueStrategy): Observable<K, V>
+---@field map             fun<V2>(self: Observable<K, V>, mapper: fun(key: K, value: V): V2): Observable<K, V2>
+---@field flatmap         fun<K2, V2>(self: Observable<K, V>, mapper: fun(key: K, value: V): table<K2, V2?>): Observable<K2, V2>
+---@field filter          fun(self: Observable<K, V>, predicate: fun(key: K, value: V): boolean): Observable<K, V>
 
 ---@class ObservableInternal<K, V, S> : Observable<K, V> V is a Subscribable<S> and Removable; S is its state type.
 ---@field items        table<K, V?>
@@ -33,6 +33,8 @@
 ---@field update       fun(self: Observable<K, V>, key: K, state: S): boolean Backwards-compatible; same as `item:emit(state)`.
 ---@field remove       fun(self: Observable<K, V>, key: K): V|nil Drops the item without tearing it down.
 ---@field package _item_scopes table<K, Scope?> Per-key anchor for the observable's subscriptions to that item.
+---@field package _scope Scope? A view's subscriptions to its upstream (set by `Transformation.new`).
+---@field package _upstream Observable<any, any>? A view's upstream, held strongly (set by `Transformation.new`).
 
 local class = require("continuity.class")
 local KeyedEmitter = require("continuity.class.keyed_emitter")
@@ -169,7 +171,7 @@ Observable.MT = {
 
 		---@generic K, V, G
 		---@param self Observable<K, V>
-		---@param group_by fun(observed: V): G
+		---@param group_by fun(key: K, value: V): G
 		---@return Observable<G, Group<G, V>>
 		group_by = function(self, group_by)
 			return require("continuity.observable.transformation.group_by").new(self, group_by)
@@ -177,24 +179,24 @@ Observable.MT = {
 
 		---@generic K, V, T
 		---@param self Observable<K, V>
-		---@param unique_by fun(observed: V): T
+		---@param unique_by fun(key: K, value: V): T
 		---@param strategy? UniqueStrategy
 		---@return Observable<K, V>
 		unique = function(self, unique_by, strategy)
 			return require("continuity.observable.transformation.unique").new(self, unique_by, strategy)
 		end,
 
-		---@generic K, V, K2, V2
+		---@generic K, V, V2
 		---@param self Observable<K, V>
-		---@param mapper fun(observed: V): V2
-		---@return Observable<K2, V2>
+		---@param mapper fun(key: K, value: V): V2
+		---@return Observable<K, V2>
 		map = function(self, mapper)
 			return require("continuity.observable.transformation.map").new(self, mapper)
 		end,
 
 		---@generic K, V, K2, V2
 		---@param self Observable<K, V>
-		---@param mapper fun(observed: V): V2[]
+		---@param mapper fun(key: K, value: V): table<K2, V2?>
 		---@return Observable<K2, V2>
 		flatmap = function(self, mapper)
 			return require("continuity.observable.transformation.flatmap").new(self, mapper)
@@ -202,7 +204,7 @@ Observable.MT = {
 
 		---@generic K, V
 		---@param self Observable<K, V>
-		---@param predicate fun(observed: V): boolean
+		---@param predicate fun(key: K, value: V): boolean
 		---@return Observable<K, V>
 		filter = function(self, predicate)
 			return require("continuity.observable.transformation.filter").new(self, predicate)
@@ -221,11 +223,15 @@ function Observable.init(inst)
 end
 
 --- Releases the observable: drops its subscriptions to every item and every subscriber to its
---- `additions`/`updates`/`removals`, and forgets its items without firing `removals`. Does not tear
---- the items down; they belong to whoever created them. To restart, create a new observable.
----@param inst Observable<any, any>
+--- `additions`/`updates`/`removals`, and forgets its items without firing `removals`. Does not tear the
+--- items down; they belong to whoever created them. To restart, create a new observable. Raises for a
+--- transformation, which is released by dropping every reference to it.
+---@param inst ObservableInternal<any, any, any>
 function Observable.teardown(inst)
-	---@cast inst ObservableInternal<any, any, any>
+	assert(
+		inst._upstream == nil,
+		"Observable.teardown: a transformation is released by dropping every reference to it, not torn down"
+	)
 	for _, scope in pairs(inst._item_scopes) do
 		scope:dispose()
 	end

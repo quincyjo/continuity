@@ -4,143 +4,112 @@ local Unique = {}
 
 ---@generic K, V, T
 ---@param observable Observable<K, V>
----@param unique_by fun(observed: V): T
+---@param unique_by fun(key: K, value: V): T
 ---@param strategy? UniqueStrategy
 ---@return Observable<K, V>
 function Unique.new(observable, unique_by, strategy)
 	strategy = strategy or Observable.UniqueStrategy.First
-	-- Unique key -> the upstream keys grouped under it, in arrival order.
+	---@type ObservableInternal<any, any, any>
+	local self = Observable()
+	-- Unique value -> the upstream keys grouped under it, in arrival (or, for Recent, update) order.
 	---@type table<any, any[]?>
 	local groups = {}
-	-- Upstream key -> its unique key, and its current value.
+	-- Upstream key -> its unique value, and its current value.
 	---@type table<any, any?>
-	local key_for = {}
+	local unique_for = {}
 	---@type table<any, any?>
 	local member_for = {}
 
-	---@param group any[]
-	---@return any|nil, any|nil
-	---@return_overload any, any
-	---@return_overload nil, nil
-	local function representative(group)
-		local rep_id
+	--- The upstream key the view shows for a unique value, or nil.
+	local function shown(unique_value)
+		local group = groups[unique_value]
+		if not group then
+			return nil
+		end
 		if strategy == Observable.UniqueStrategy.First then
-			rep_id = group[1]
-		else
-			rep_id = group[#group]
+			return group[1]
 		end
-		local rep = member_for[rep_id]
-		if rep_id and rep then
-			return rep_id, rep
-		end
-		return nil, nil
+		return group[#group]
 	end
 
-	local self = Observable()
+	local function join(key, value, unique_value)
+		unique_for[key] = unique_value
+		member_for[key] = value
+		local group = groups[unique_value] or {}
+		groups[unique_value] = group
+		group[#group + 1] = key
+	end
 
-	---@param upstream_key any
-	---@param key any
-	local function remove_from_group(upstream_key, key)
-		local group = groups[key]
+	local function leave(key)
+		local unique_value = unique_for[key]
+		local group = groups[unique_value]
 		if group then
 			for i, entry in ipairs(group) do
-				if entry == upstream_key then
-					if
-						i == #group
-						and #group > 1
-						and (strategy == Observable.UniqueStrategy.Last or strategy == Observable.UniqueStrategy.Recent)
-					then
-						local next_member = member_for[group[#group - 1]]
-						self.updates:emit({ id = next_member.id, value = next_member })
-					elseif i == 1 and #group > 1 and strategy == Observable.UniqueStrategy.First then
-						local next_member = member_for[group[2]]
-						self.updates:emit({ id = next_member.id, value = next_member })
-					elseif #group == 1 then
-						self.removals:emit({ id = key, value = nil })
-					end
+				if entry == key then
 					table.remove(group, i)
-					self.items[upstream_key] = nil
-					local rep_id, rep = representative(group)
-					if rep_id ~= nil and rep ~= nil then
-						self.items[rep_id] = rep
-					end
 					break
 				end
 			end
+			if #group == 0 then
+				groups[unique_value] = nil
+			end
 		end
-		key_for[upstream_key] = nil
-		member_for[upstream_key] = nil
+		unique_for[key] = nil
 	end
 
-	local function add_to_group(upstream_key, observed, key)
-		key_for[upstream_key] = key
-		member_for[upstream_key] = observed
-		local group = groups[key] or {}
-		if not groups[key] then
-			groups[key] = group
-		end
-		group[#group + 1] = upstream_key
-		if
-			#group > 1
-			and (strategy == Observable.UniqueStrategy.Last or strategy == Observable.UniqueStrategy.Recent)
-		then
-			self.updates:emit({ id = key, value = observed })
-			local previous_rep = group[#group - 1]
-			if previous_rep then
-				self.items[previous_rep] = nil
+	--- Brings the view in line after a change to `unique_value`'s group. A different shown key is a removal of
+	--- the old one, then an addition of the new one; the same shown key fires `updates` only when it was the key
+	--- that updated.
+	local function reconcile(unique_value, before, updated_key)
+		local after = shown(unique_value)
+		if before ~= after then
+			if before ~= nil then
+				self:remove(before)
 			end
-			self.items[upstream_key] = observed
-		elseif #group == 1 then
-			self.additions:emit({ id = key, value = observed })
-			self.items[upstream_key] = observed
+			if after ~= nil then
+				Transformation.insert(self, after, member_for[after])
+			end
+		elseif after ~= nil and after == updated_key then
+			self.items[after] = member_for[after]
+			Transformation.notify_update(self, after, member_for[after])
 		end
 	end
 
-	local function on_addition(upstream_key, observed)
-		add_to_group(upstream_key, observed, unique_by(observed))
+	local function on_addition(key, value)
+		local unique_value = unique_by(key, value)
+		local before = shown(unique_value)
+		join(key, value, unique_value)
+		reconcile(unique_value, before, nil)
 	end
 
-	local function on_update(upstream_key, observed)
-		local new_key = unique_by(observed)
-		local old_key = key_for[upstream_key]
-		if new_key ~= old_key then
-			remove_from_group(upstream_key, old_key)
-			add_to_group(upstream_key, observed, new_key)
-		else
-			local group = groups[new_key]
-			if not group then
-				return
-			end
-			member_for[upstream_key] = observed
-
-			local function set_as_new_rep()
-				local previous_rep = group[#group - 1]
-				if previous_rep then
-					self.items[previous_rep] = nil
-				end
-				self.items[upstream_key] = observed
-				self.updates:emit({ id = new_key, value = observed })
-			end
-
-			if strategy == Observable.UniqueStrategy.Recent then
-				for i, entry in ipairs(group) do
-					if entry == upstream_key then
-						table.remove(group, i)
-						break
-					end
-				end
-				group[#group + 1] = upstream_key
-				set_as_new_rep()
-			elseif strategy == Observable.UniqueStrategy.Last and group[#group] == upstream_key then
-				set_as_new_rep()
-			elseif strategy == Observable.UniqueStrategy.First and group[1] == upstream_key then
-				set_as_new_rep()
-			end
+	local function on_update(key, value)
+		local new_unique = unique_by(key, value)
+		local old_unique = unique_for[key]
+		if new_unique ~= old_unique then
+			local before_old = shown(old_unique)
+			leave(key)
+			reconcile(old_unique, before_old, nil)
+			local before_new = shown(new_unique)
+			join(key, value, new_unique)
+			reconcile(new_unique, before_new, nil)
+			return
 		end
+
+		member_for[key] = value
+		local before = shown(new_unique)
+		if strategy == Observable.UniqueStrategy.Recent then
+			leave(key)
+			join(key, value, new_unique)
+		end
+		reconcile(new_unique, before, key)
 	end
 
-	local function on_removal(upstream_key)
-		remove_from_group(upstream_key, key_for[upstream_key])
+	local function on_removal(key)
+		local unique_value = unique_for[key]
+		local before = shown(unique_value)
+		leave(key)
+		reconcile(unique_value, before, nil)
+		member_for[key] = nil
 	end
 
 	return Transformation.new(observable, self, {

@@ -80,6 +80,72 @@ describe("Subscriptions", function()
 		end)
 	end)
 
+	describe("subscribing during fire", function()
+		-- Adding to a table during a `pairs` traversal is undefined in Lua; `fire` dispatches over a snapshot.
+		local function adds_many_during_fire(subs, method)
+			local late_calls = 0
+			local late = {}
+			local first = true
+			subs:add(function()
+				if not first then
+					return
+				end
+				first = false
+				for i = 1, 50 do
+					-- Capturing `i` keeps each closure distinct (Lua 5.3 may reuse a closure with identical upvalues).
+					late[i] = function()
+						late_calls = late_calls + 1 + 0 * i
+					end
+					subs[method](subs, late[i])
+				end
+			end)
+			return late, function()
+				return late_calls
+			end
+		end
+
+		it("a callback added during fire first receives the next event", function()
+			local subs = Subscriptions()
+			local _, late_calls = adds_many_during_fire(subs, "add")
+
+			subs:fire("x")
+			assert.equals(0, late_calls())
+
+			subs:fire("y")
+			assert.equals(50, late_calls())
+		end)
+
+		it("a weak callback added during fire first receives the next event", function()
+			local subs = Subscriptions()
+			local late, late_calls = adds_many_during_fire(subs, "weak_add")
+
+			subs:fire("x")
+			assert.equals(0, late_calls())
+
+			subs:fire("y")
+			assert.equals(50, late_calls())
+			assert.equals(50, #late)
+		end)
+
+		it("a callback removed by an earlier callback in the same fire is not called", function()
+			local subs = Subscriptions()
+			local calls = 0
+			local unsub_a, unsub_b
+			unsub_a = subs:add(function()
+				calls = calls + 1
+				unsub_b()
+			end)
+			unsub_b = subs:add(function()
+				calls = calls + 1
+				unsub_a()
+			end)
+
+			subs:fire("x")
+
+			assert.equals(1, calls)
+		end)
+	end)
+
 	describe("weak_add", function()
 		it("add returns an unsub function", function()
 			local subs = Subscriptions()

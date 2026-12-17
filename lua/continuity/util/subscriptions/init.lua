@@ -96,14 +96,33 @@ Subscriptions = class.new("Subscriptions")({
 				end
 				return
 			end
+			-- Dispatch over a snapshot: a callback may subscribe or unsubscribe others, and adding to a table during a
+			-- `pairs` traversal is undefined. A callback added during this fire first receives the next one; one
+			-- removed during it is skipped.
+			local strong, weak, pools = {}, {}, {}
 			for cb in pairs(self._strong) do
-				cb(...)
+				strong[#strong + 1] = cb
 			end
 			for cb in pairs(self._weak) do
-				cb(...)
+				weak[#weak + 1] = cb
 			end
-			for _, debounced in pairs(self._debounced) do
-				debounced:fire(...)
+			for debounce, debounced in pairs(self._debounced) do
+				pools[#pools + 1] = { debounce, debounced }
+			end
+			for _, cb in ipairs(strong) do
+				if self._strong[cb] then
+					cb(...)
+				end
+			end
+			for _, cb in ipairs(weak) do
+				if self._weak[cb] then
+					cb(...)
+				end
+			end
+			for _, pool in ipairs(pools) do
+				if self._debounced[pool[1]] == pool[2] then
+					pool[2]:fire(...)
+				end
 			end
 			if self.single_shot then
 				self:flush()

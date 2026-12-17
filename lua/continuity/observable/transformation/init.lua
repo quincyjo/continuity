@@ -28,6 +28,10 @@ function ObservableTransformation.new(origin, transformation, binding)
 	-- Anchors the weak subscriptions to the transformation's lifetime.
 	---@diagnostic disable-next-line: inject-field
 	transformation._scope = scope
+	-- A view keeps its upstream alive, so holding the end of a chain keeps every link delivering. The upstream
+	-- reaches the view only through weak subscriptions, so dropping the end releases the chain.
+	---@diagnostic disable-next-line: inject-field
+	transformation._upstream = origin
 
 	return transformation
 end

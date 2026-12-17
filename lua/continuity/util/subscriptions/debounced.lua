@@ -134,11 +134,23 @@ function DebouncedSubscriptions.new(debounce, when_empty)
 					when_empty()
 				end
 			else
+				-- Dispatch over a snapshot, as `Subscriptions.fire` does.
+				local strong, weak = {}, {}
 				for cb in pairs(debounced._strong) do
-					cb(unpack(debounced._event))
+					strong[#strong + 1] = cb
 				end
 				for cb in pairs(debounced._weak) do
-					cb(unpack(debounced._event))
+					weak[#weak + 1] = cb
+				end
+				for _, cb in ipairs(strong) do
+					if debounced._strong[cb] then
+						cb(unpack(debounced._event))
+					end
+				end
+				for _, cb in ipairs(weak) do
+					if debounced._weak[cb] then
+						cb(unpack(debounced._event))
+					end
 				end
 			end
 			if #debounced._flush_cbs > 0 then

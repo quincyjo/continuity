@@ -14,7 +14,7 @@ local GroupBy = {}
 
 ---@generic K, V, G
 ---@param observable Observable<K, V>
----@param group_by fun(observed: V): G
+---@param group_by fun(key: K, value: V): G
 ---@return Observable<G, Group<G, V>>
 function GroupBy.new(observable, group_by)
 	---@type ObservableInternal<any, Group<any, any>, any[]>
@@ -60,11 +60,11 @@ function GroupBy.new(observable, group_by)
 	end
 
 	local function on_addition(key, observed)
-		add_to_group(key, observed, group_by(observed))
+		add_to_group(key, observed, group_by(key, observed))
 	end
 
 	local function on_update(key, observed)
-		local new_group_key = group_by(observed)
+		local new_group_key = group_by(key, observed)
 		local old_group_key = group_for[key]
 		if new_group_key ~= old_group_key then
 			remove_from_group(key, old_group_key)
