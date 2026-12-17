@@ -3,37 +3,33 @@ local Observable = require("continuity.observable")
 
 local Filter = {}
 
----@generic T
----@param observable Observable<T>
----@param predicate fun(observed: T): boolean
----@return Observable<T>
+---@generic K, V
+---@param observable Observable<K, V>
+---@param predicate fun(key: K, value: V): boolean
+---@return Observable<K, V>
 function Filter.new(observable, predicate)
 	local self = Observable({})
 
-	local function on_addition(observed)
-		if predicate(observed) then
-			self:add(observed)
+	local function on_addition(key, observed)
+		if predicate(key, observed) then
+			Transformation.insert(self, key, observed)
 		end
 	end
 
-	local function on_update(observed)
-		local was_passing = self.items[observed.id] ~= nil
-		local is_passing = predicate(observed)
+	local function on_update(key, observed)
+		local was_passing = self.items[key] ~= nil
+		local is_passing = predicate(key, observed)
 		if was_passing and is_passing then
-			self.updates:emit({ id = observed.id, value = observed })
+			Transformation.notify_update(self, key, observed)
 		elseif was_passing and not is_passing then
-			self.items[observed.id] = nil
-			self.removals:emit({ id = observed.id, value = nil })
+			self:remove(key)
 		elseif not was_passing and is_passing then
-			self:add(observed)
+			Transformation.insert(self, key, observed)
 		end
 	end
 
-	local function on_removal(id)
-		if self.items[id] then
-			self.items[id] = nil
-			self.removals:emit({ id = id, value = nil })
-		end
+	local function on_removal(key)
+		self:remove(key)
 	end
 
 	return Transformation.new(observable, self, {

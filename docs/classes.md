@@ -64,8 +64,8 @@ KeyedEmitter is an `Emitter` which represents many individually identifiable
 event streams. Each key gets its own independent debounce window and lifecycle,
 but subscribers register once and receive events for every key. Events are a
 tuple of the event's id and its value. `Observable`'s
-`additions`/`updates`/`removals` (below) are each a `KeyedEmitter`, keyed by
-item `id`.
+`additions`/`updates`/`removals` (below) are each a `KeyedEmitter`, keyed by the
+item's key in the collection.
 
 ```lua
 some_keyed_emitter:subscribe(function(event)
@@ -207,9 +207,20 @@ end
 
 ## Observable
 
-An Observable represents a mutable collection of individually subscribable
-items. It emits events when items are added or removed from the collection as
-well as when they are updated.
+```lua
+---@class Observable<K, V>
+```
+
+An Observable represents a mutable, keyed collection of individually
+subscribable items: a map from keys of type `K` to items of type `V`. It emits
+events when items are added or removed from the collection as well as when they
+are updated. Event ids are the items' keys.
+
+The Observable listens to its items. When an item emits new state (its own
+`emit`, for example after a backend reports a change), `updates` fires for that
+item's key. When an item is torn down, wherever that happens, the Observable
+drops it and `removals` fires. Removing an item from an Observable does not tear
+the item down: the Observable is a view of the items, not their owner.
 
 | Method      | Description                                                                             |
 | ----------- | --------------------------------------------------------------------------------------- |
@@ -217,7 +228,8 @@ well as when they are updated.
 | `updates`   | A `KeyedEmitter` that emits a `KeyedEvent` (`.value` the item) when an item is updated. |
 | `removals`  | A `KeyedEmitter` that emits a `KeyedEvent` (`.value` nil) when an item is removed.      |
 | `all()`     | Return a snapshot array of all current items.                                           |
-| `get(id)`   | Return the item with the given `id`, or `nil`.                                          |
+| `get(key)`  | Return the item under the given key, or `nil`.                                          |
+| `iter()`    | Iterator over key value pairs.                                                          |
 
 `additions:subscribe`/`updates:subscribe` accept `opts.debounce` (seconds), the
 same option `KeyedEmitter` describes above. Debounce is per-item: timers for
@@ -254,34 +266,74 @@ first release **>= v0.5.0**.
 
 Observables support functional transformations that return a new Observable
 derived from the original. The derived observable stays in sync automatically.
+Every function you pass receives the item's key and value, `fn(key, value)`.
 
-| Method                  | Description                                                                                                                                                        |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `map(fn)`               | Map each item through `fn`, returning a new Observable of the results. Plain tables `{ id, state }` are automatically wrapped with `Subscribable` and `Removable`. |
-| `flatmap(fn)`           | Map each item to a list via `fn` and flatten into a new Observable. Plain tables `{ id, state }` are automatically wrapped with `Subscribable` and `Removable`.    |
-| `filter(predicate)`     | Return a new Observable containing only items for which `predicate` returns true.                                                                                  |
-| `group_by(fn)`          | Return an Observable of `Group` handles keyed by `fn(item)`.                                                                                                       |
-| `unique(fn, strategy?)` | Deduplicate items by `fn(item)`; `strategy` controls which duplicate wins (`"first"`, `"last"`, `"recent"`).                                                       |
+| Method                  | Description                                                                                                                              |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `map(fn)`               | Map each item to `fn(key, value)`, under the same key. Returning `nil` leaves the key out.                                               |
+| `flatmap(fn)`           | Map each item to a table of entries, `fn(key, value) -> { [new_key] = new_value }`, flattened into one Observable.                       |
+| `filter(predicate)`     | Keep the items for which `predicate(key, value)` returns true.                                                                           |
+| `group_by(fn)`          | Return an Observable of `Group` handles keyed by `fn(key, value)`. A group emits when its membership changes, not when a member updates. |
+| `unique(fn, strategy?)` | Show one item per value of `fn(key, value)`; `strategy` controls which item is shown (`"first"`, `"last"`, `"recent"`).                  |
 
-**`unique` strategies:** when multiple items share the same key, the strategy
-controls which one is the representative:
+**Keys.** An item keeps its key from the moment it is added until it is removed;
+a change of key is always a removal followed by an addition.
 
-| Strategy            | Description                                                                                                                                                                |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"first"` (default) | The first item added for a key is the representative. New arrivals with the same key are tracked but do not update the output until the current representative is removed. |
-| `"last"`            | The most recently added item for a key is the representative. Adding a new item with the same key immediately updates the output to the newcomer.                          |
-| `"recent"`          | Like `"last"`, but updates to any item in the group also promote that item to representative and fire an update.                                                           |
+- `map` keeps each item's key.
+- `flatmap` takes keys from the table its function returns. It calls the
+  function again on every update, adding and removing keys as the table changes,
+  so it can also re-key items from their state. Two items producing the same key
+  is an error. Consider using `group_by` or `unique` when items can legitimately
+  share one.
 
-`map` and `flatmap` check whether the returned value already implements
-`Removable`. If it does not, they automatically apply the
-`Subscribable + Removable` mixin, so mapper functions can return plain tables
-and get a fully functional Observable item without any manual setup.
+**Plain values.** When the function returns a table that is neither
+`Subscribable` nor `Removable`, such as `{ state = ... }`, the table is wrapped
+with the `Subscribable + Removable` mixin. Results must be tables (or `nil`);
+numbers, strings and booleans are not supported. The transformation owns that
+wrapper: it calls the function again on each update, emits the new `state` onto
+the wrapper, and tears the wrapper down when its key leaves.
+
+**Mapped Subscribables.** A map function that returns a `Subscribable` is only
+run once, on addition, for the life of the key. The mapped `Subscribable` is
+watched for updates independently of upstream updates, so the transformation
+reports its changes as they happen. If it is `Removable` and torn down
+elsewhere, its key is removed, and comes back on the item's next update.
+`flatmap` still calls its function on every update to learn which keys exist,
+but for a key that already holds a `Subscribable` it keeps that one and discards
+the new value.
+
+```lua
+-- Built once per input; `levels` updates whenever an input's level does.
+local levels = audio.inputs:map(function(_, input)
+    return input:map(function(state)
+        return state.level
+    end)
+end)
+```
+
+The transformation never emits onto or tears down a `Subscribable` it did not
+create. Whatever the function builds belongs to the function, including cleaning
+it up.
+
+**`unique` strategies:** when several items share the same value of `fn`, the
+strategy controls which one is shown. The shown item keeps its own key, so the
+view's keys are the original keys.
+
+| Strategy            | Description                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `"first"` (default) | The first item added for a value is shown. Later items are tracked but stay hidden until the shown item is removed.              |
+| `"last"`            | The most recently added item for a value is shown. Adding a new item with the same value immediately shows the newcomer instead. |
+| `"recent"`          | Like `"last"`, but an update to any item in the group also shows that item.                                                      |
+
+When the shown item changes, the view fires `removals` for the previous item's
+key, then `additions` for the new one. `updates` fires only when the shown item
+itself updates.
 
 ```lua
 local media = require("continuity.media")
 
 -- Only sources that are actively playing.
-local playing = media.sources:filter(function(source)
+local playing = media.sources:filter(function(_, source)
     return source.state.status == "playing"
 end)
 
@@ -294,13 +346,14 @@ end)
 ### Removable
 
 Removable is a mixin that describes an entity that is transient. It allows
-subscribing to the event that fires at the end of its lifecycle, such as when an
-item is dropped from an `Observable`, without needing to filter
-`Observable.removals` by id.
+subscribing to the event that fires at the end of its lifecycle, when it is torn
+down (for example, when the device an audio input represents disappears),
+without needing to filter `Observable.removals` by key. Every `Observable`
+holding the item drops it at the same moment.
 
-| Method    | Description                                                                  |
-| --------- | ---------------------------------------------------------------------------- |
-| `removal` | An `Emitter` firing the item's `id` at most once, when this item is removed. |
+| Method    | Description                                                                      |
+| --------- | -------------------------------------------------------------------------------- |
+| `removal` | An `Emitter` firing at most once, with no argument, when this item is torn down. |
 
 ```lua
 audio.inputs.additions:subscribe(function(event)
@@ -315,8 +368,7 @@ end)
 
 **Legacy API:** `on_removed(cb)` and `weak_on_removed(cb)` are deprecated
 equivalents of `removal:subscribe` and `removal:weak_subscribe`. They still work
-in **v0.4.0**, but are scheduled for removal in the first release **>= v0.5.0**
-— new code should use `removal` directly.
+in **v0.4.0**, but are scheduled for removal in the first release **>= v0.5.0**.
 
 ## Controllable
 

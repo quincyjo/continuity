@@ -12,9 +12,24 @@ describe("Observable", function()
 			obs, add, update, remove = make_observable()
 		end)
 
+		describe("grouping function", function()
+			it("receives the upstream key and value", function()
+				local seen = {}
+				obs:group_by(function(key, item)
+					seen[#seen + 1] = { key, item.state }
+					return item.state
+				end)
+
+				add(make_item("a", "x"))
+				update("a", "y")
+
+				assert.same({ { "a", "x" }, { "a", "y" } }, seen)
+			end)
+		end)
+
 		describe("additions", function()
 			it("fires when the first item for a key is added", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				local fired
@@ -29,7 +44,7 @@ describe("Observable", function()
 			end)
 
 			it("fires with correct group id and state", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				local fired
@@ -46,7 +61,7 @@ describe("Observable", function()
 			end)
 
 			it("fires separately for each new key", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				local fired = {}
@@ -62,7 +77,7 @@ describe("Observable", function()
 			end)
 
 			it("does not fire when a second item is added to an existing group", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				local count = 0
@@ -79,7 +94,7 @@ describe("Observable", function()
 
 		describe("updates", function()
 			it("fires when a second item is added to an existing group", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				local fired
@@ -97,7 +112,7 @@ describe("Observable", function()
 			end)
 
 			it("does not fire when the first item for a key is added", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				local called = false
@@ -111,7 +126,7 @@ describe("Observable", function()
 			end)
 
 			it("fires when an item is removed from a group that still has other items", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -131,7 +146,7 @@ describe("Observable", function()
 			end)
 
 			it("fires for old group when an item moves to a different key", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -162,7 +177,7 @@ describe("Observable", function()
 			end)
 
 			it("fires additions for new key when an item moves", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -182,7 +197,7 @@ describe("Observable", function()
 
 		describe("removals", function()
 			it("fires with the group key when the last item is removed", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -199,7 +214,7 @@ describe("Observable", function()
 			end)
 
 			it("does not fire when group still has items after removal", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -216,7 +231,7 @@ describe("Observable", function()
 			end)
 
 			it("fires removals for old key when the last item moves to a different key", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -235,14 +250,14 @@ describe("Observable", function()
 
 		describe("all()", function()
 			it("returns empty table when no items have been added", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				assert.equals(0, #grouped:all())
 			end)
 
 			it("returns one group per distinct key", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -253,7 +268,7 @@ describe("Observable", function()
 			end)
 
 			it("each group contains the correct state", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -273,7 +288,7 @@ describe("Observable", function()
 
 		describe("get()", function()
 			it("returns the group for a known key", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -284,14 +299,14 @@ describe("Observable", function()
 			end)
 
 			it("returns nil for an unknown key", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				assert.is_nil(grouped:get("does_not_exist"))
 			end)
 
 			it("returned group reflects subsequent additions", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -304,7 +319,7 @@ describe("Observable", function()
 
 		describe("group:subscribe", function()
 			it("fires when a second item is added to the group", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -322,7 +337,7 @@ describe("Observable", function()
 			end)
 
 			it("fires when an item is removed from the group but the group survives", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -341,7 +356,7 @@ describe("Observable", function()
 			end)
 
 			it("does not fire when the first item is added (group just created)", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 
@@ -359,7 +374,7 @@ describe("Observable", function()
 			end)
 
 			it("supports multiple independent subscribers on the same group", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -380,7 +395,7 @@ describe("Observable", function()
 			end)
 
 			it("unsubscribing stops further callbacks", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -401,7 +416,7 @@ describe("Observable", function()
 
 		describe("unsubscribe", function()
 			it("additions unsub stops further callbacks", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				local count = 0
@@ -417,7 +432,7 @@ describe("Observable", function()
 			end)
 
 			it("updates unsub stops further callbacks", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))
@@ -435,7 +450,7 @@ describe("Observable", function()
 			end)
 
 			it("removals unsub stops further callbacks", function()
-				local grouped = obs:group_by(function(item)
+				local grouped = obs:group_by(function(_, item)
 					return item.state
 				end)
 				add(make_item("a", "sink"))

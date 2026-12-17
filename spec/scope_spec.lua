@@ -121,12 +121,12 @@ describe("Scope", function()
 		it("callback fires while scope is alive", function()
 			local scope = Scope()
 			local item = make_removable("dev-1")
-			local received
-			scope(item.removal:subscribe(function(id)
-				received = id
+			local count = 0
+			scope(item.removal:subscribe(function()
+				count = count + 1
 			end))
 			Removable.teardown(item)
-			assert.equals("dev-1", received)
+			assert.equals(1, count)
 		end)
 
 		it("callback stops firing after dispose", function()
@@ -178,7 +178,7 @@ describe("Scope", function()
 				fired = item
 			end))
 			local item_a = make_item("a", 1)
-			obs:add(item_a)
+			obs:add("a", item_a)
 			assert.equals(item_a, fired)
 		end)
 
@@ -186,7 +186,7 @@ describe("Scope", function()
 			local scope = Scope()
 			local obs = make_observable()
 			local item_a = make_item("a", 1)
-			obs:add(item_a)
+			obs:add("a", item_a)
 			local fired
 			scope(obs.updates:subscribe(function(event)
 				local item = event.value
@@ -200,7 +200,7 @@ describe("Scope", function()
 			local scope = Scope()
 			local obs = make_observable()
 			local item_a = make_item("a", 1)
-			obs:add(item_a)
+			obs:add("a", item_a)
 			local received
 			scope(obs.removals:subscribe(function(event)
 				local id = event.id
@@ -221,13 +221,13 @@ describe("Scope", function()
 			scope(obs.updates:subscribe(cb))
 			scope(obs.removals:subscribe(cb))
 
-			obs:add(make_item("a", 1))
+			obs:add("a", make_item("a", 1))
 			obs:update("a", 2)
 			obs:remove("a")
 			assert.equals(3, count)
 
 			scope:dispose()
-			obs:add(make_item("b", 1))
+			obs:add("b", make_item("b", 1))
 			obs:update("b", 2)
 			obs:remove("b")
 			assert.equals(3, count)

@@ -37,9 +37,9 @@ local class = require("continuity.class")
 
 local inputs = {}
 
----@return Observable<SinkInputHandle>, fun(api_sub: SinkInputApi): InputHandles
+---@return Observable<string, SinkInputHandle>, fun(api_sub: SinkInputApi): InputHandles
 function inputs.new()
-	---@type ObservableInternal<SinkInputHandleInternal, SinkInputState>
+	---@type ObservableInternal<string, SinkInputHandleInternal, SinkInputState>
 	local observable = Observable()
 
 	---@type SinkInputApi|nil
@@ -55,7 +55,7 @@ function inputs.new()
 		handle.state.level = level
 		handle.state.muted = muted
 		if changed then
-			observable:update(handle.id, handle.state)
+			handle:emit(handle.state)
 		end
 		-- emmylua_ls 0.25.1 ignores subclass overrides, ignored until fixed upstream (fixed in main).
 		---@diagnostic disable-next-line: undefined-field
@@ -135,7 +135,7 @@ function inputs.new()
 			binary = meta and meta.binary,
 			state = initial_state or { level = 0, muted = false },
 		})
-		observable:add(handle)
+		observable:add(id, handle)
 	end
 
 	function handles.update(id, partial_state)
@@ -151,15 +151,12 @@ function inputs.new()
 			end
 		end
 		if changed then
-			observable:update(id, handle.state)
+			handle:emit(handle.state)
 		end
 	end
 
 	function handles.remove(id)
-		local removed = observable:remove(id)
-		if removed then
-			Controllable.init(removed)
-		end
+		class.teardown(observable:get(id))
 	end
 
 	local function bind(api)

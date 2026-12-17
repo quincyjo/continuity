@@ -13,9 +13,40 @@ describe("Observable", function()
 			obs, add, update, remove = make_observable()
 		end)
 
+		describe("predicate", function()
+			it("receives the upstream key and value", function()
+				local seen = {}
+				obs:filter(function(key, item)
+					seen[#seen + 1] = { key, item.state }
+					return true
+				end)
+
+				add(make_item("a", "sink"))
+				update("a", "source")
+
+				assert.same({ { "a", "sink" }, { "a", "source" } }, seen)
+			end)
+		end)
+
+		describe("debounced additions", function()
+			it("an update of a passing item refreshes a pending debounced addition", function()
+				local gears = require("gears")
+				gears._created = {}
+				local filtered = obs:filter(function()
+					return true
+				end)
+				filtered.additions:subscribe(function() end, { debounce = 0.05 })
+
+				add(make_item("a", 1))
+				update("a", 2)
+
+				assert.equals(2, gears._created[1].again_count)
+			end)
+		end)
+
 		describe("additions", function()
 			it("fires for items passing the predicate", function()
-				local filtered = obs:filter(function(item)
+				local filtered = obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				local fired
@@ -31,7 +62,7 @@ describe("Observable", function()
 			end)
 
 			it("does not fire for items failing the predicate", function()
-				local filtered = obs:filter(function(item)
+				local filtered = obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				local called = false
@@ -47,7 +78,7 @@ describe("Observable", function()
 
 		describe("updates", function()
 			it("fires when a passing item is updated and still passes", function()
-				local filtered = obs:filter(function(item)
+				local filtered = obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				add(make_item("a", "sink"))
@@ -64,7 +95,7 @@ describe("Observable", function()
 			end)
 
 			it("does not fire updates when a failing item is updated", function()
-				local filtered = obs:filter(function(item)
+				local filtered = obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				add(make_item("a", "source"))
@@ -82,7 +113,7 @@ describe("Observable", function()
 
 		describe("predicate transitions", function()
 			it("fires removals when a passing item transitions to failing", function()
-				local filtered = obs:filter(function(item)
+				local filtered = obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				add(make_item("a", "sink"))
@@ -99,7 +130,7 @@ describe("Observable", function()
 			end)
 
 			it("fires additions when a failing item transitions to passing", function()
-				local filtered = obs:filter(function(item)
+				local filtered = obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				add(make_item("a", "source"))
@@ -118,7 +149,7 @@ describe("Observable", function()
 
 		describe("removals", function()
 			it("fires when a passing item is removed from source", function()
-				local filtered = obs:filter(function(item)
+				local filtered = obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				add(make_item("a", "sink"))
@@ -135,7 +166,7 @@ describe("Observable", function()
 			end)
 
 			it("does not fire when a failing item is removed from source", function()
-				local filtered = obs:filter(function(item)
+				local filtered = obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				add(make_item("a", "source"))
@@ -171,7 +202,7 @@ describe("Observable", function()
 
 		describe("source item lifecycle", function()
 			it("does not clear source item subscriptions when filter removes it from view", function()
-				obs:filter(function(item)
+				obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				local item_a = make_item("a", "sink")
@@ -187,7 +218,7 @@ describe("Observable", function()
 			end)
 
 			it("does not clear source item's removal emitter when filter removes it from view", function()
-				obs:filter(function(item)
+				obs:filter(function(_, item)
 					return item.state == "sink"
 				end)
 				local item_a = make_item("a", "sink")
@@ -200,6 +231,26 @@ describe("Observable", function()
 				end)
 				class.of(item_a).teardown(item_a)
 				assert.is_true(fired)
+			end)
+		end)
+
+		describe("lifetime", function()
+			it("is collected once unreferenced, while the origin's items stay alive", function()
+				local item_a = make_item("a", "sink")
+				add(item_a)
+				local probe = setmetatable({}, { __mode = "v" })
+				do
+					probe[1] = obs:filter(function(_, item)
+						return item.state == "sink"
+					end)
+				end
+				collectgarbage()
+				collectgarbage()
+				assert.is_nil(probe[1])
+				assert.has_no.errors(function()
+					item_a:emit("sink")
+					update("a", "source")
+				end)
 			end)
 		end)
 	end)

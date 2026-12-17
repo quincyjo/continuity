@@ -1,8 +1,32 @@
 require("spec.support.awesome_mocks")
 
+local class = require("continuity.class")
 local support = require("spec.support.make_observable")
 local make_item = support.make_item
 local make_observable = support.make_observable
+
+-- Maps a source whose state is a list of port names to one plain entry per port, keyed `source:port`.
+local function ports(key, source)
+	local out = {}
+	for _, port in ipairs(source.state) do
+		out[key .. ":" .. port] = { state = port }
+	end
+	return out
+end
+
+local function record(view)
+	local events = {}
+	view.additions:subscribe(function(event)
+		events[#events + 1] = "added " .. tostring(event.id)
+	end)
+	view.updates:subscribe(function(event)
+		events[#events + 1] = "updated " .. tostring(event.id)
+	end)
+	view.removals:subscribe(function(event)
+		events[#events + 1] = "removed " .. tostring(event.id)
+	end)
+	return events
+end
 
 describe("Observable", function()
 	describe("flatmap", function()
@@ -12,197 +36,202 @@ describe("Observable", function()
 			obs, add, update, remove = make_observable()
 		end)
 
-		describe("additions", function()
-			it("fires once per output item", function()
-				local flat = obs:flatmap(function(item)
-					return {
-						make_item(item.id .. "_1", item.state),
-						make_item(item.id .. "_2", item.state),
-					}
-				end)
-				local fired = {}
-				flat.additions:subscribe(function(event)
-					local item = event.value
-					fired[#fired + 1] = item.id
+		describe("mapper", function()
+			it("receives the upstream key and value", function()
+				local seen = {}
+				obs:flatmap(function(key, item)
+					seen[#seen + 1] = { key, item.state }
+					return {}
 				end)
 
 				add(make_item("a", 1))
+				update("a", 2)
 
-				assert.equals(2, #fired)
-			end)
-
-			it("wraps plain table outputs", function()
-				local flat = obs:flatmap(function(item)
-					return { { id = item.id .. "_1", state = item.state } }
-				end)
-				local fired
-				flat.additions:subscribe(function(event)
-					local item = event.value
-					fired = item
-				end)
-
-				add(make_item("a", 1))
-
-				assert.is_not_nil(fired)
-				assert.is_function(fired.subscribe)
-				assert.is_not_nil(fired.removal)
-			end)
-
-			it("fires separately for each source item", function()
-				local flat = obs:flatmap(function(item)
-					return { make_item(item.id .. "_1", item.state) }
-				end)
-				local count = 0
-				flat.additions:subscribe(function()
-					count = count + 1
-				end)
-
-				add(make_item("a", 1))
-				add(make_item("b", 2))
-
-				assert.equals(2, count)
+				assert.same({ { "a", 1 }, { "a", 2 } }, seen)
 			end)
 		end)
 
-		describe("updates", function()
-			it("fires updates for output ids present in both old and new", function()
-				local item_a = make_item("a", { "x", "y" })
-				local flat = obs:flatmap(function(item)
-					local result = {}
-					for _, v in ipairs(item.state) do
-						result[#result + 1] = make_item(v, item.id)
-					end
-					return result
+		describe("keys from the returned table", function()
+			it("adds one wrapped output per entry, under the entry's key", function()
+				local flat = obs:flatmap(ports)
+
+				add(make_item("src", { "p1", "p2" }))
+
+				assert.equals("p1", flat:get("src:p1").state)
+				assert.equals("p2", flat:get("src:p2").state)
+				assert.is_function(flat:get("src:p1").subscribe)
+				assert.is_not_nil(flat:get("src:p1").removal)
+			end)
+
+			it("removes only the entries a re-map drops, and updates the rest", function()
+				local flat = obs:flatmap(ports)
+				add(make_item("src", { "p1", "p2" }))
+				local events = record(flat)
+
+				update("src", { "p1" })
+
+				assert.same({ "removed src:p2", "updated src:p1" }, events)
+			end)
+
+			it("adds entries a re-map introduces", function()
+				local flat = obs:flatmap(ports)
+				add(make_item("src", { "p1" }))
+				local events = record(flat)
+
+				update("src", { "p1", "p3" })
+
+				table.sort(events)
+				assert.same({ "added src:p3", "updated src:p1" }, events)
+			end)
+
+			it("removes every entry of a removed source, and none of another source", function()
+				local flat = obs:flatmap(ports)
+				add(make_item("a", { "p1", "p2" }))
+				add(make_item("b", { "p1" }))
+				local events = record(flat)
+
+				remove("a")
+
+				table.sort(events)
+				assert.same({ "removed a:p1", "removed a:p2" }, events)
+				assert.is_not_nil(flat:get("b:p1"))
+			end)
+
+			it("tears its wrappers down when they leave", function()
+				local flat = obs:flatmap(ports)
+				add(make_item("src", { "p1" }))
+				local torn_down = false
+				flat:get("src:p1").removal:subscribe(function()
+					torn_down = true
 				end)
-				add(item_a)
 
-				local updated_ids = {}
-				flat.updates:subscribe(function(event)
-					local item = event.value
-					updated_ids[#updated_ids + 1] = item.id
+				update("src", {})
+
+				assert.is_true(torn_down)
+			end)
+		end)
+
+		describe("re-keying from state", function()
+			it("moves an item to its new key with a removal then an addition, without touching the item", function()
+				local sink = make_item("sink", "usb")
+				add(sink)
+				local by_conn = obs:flatmap(function(_, s)
+					return { [s.state] = s }
+				end)
+				local events = record(by_conn)
+				local own = 0
+				sink:subscribe(function()
+					own = own + 1
+				end)
+				local torn_down = false
+				sink.removal:subscribe(function()
+					torn_down = true
 				end)
 
-				update("a", { "x", "z" })
+				sink:emit("bt")
 
-				local found = false
-				for _, id in ipairs(updated_ids) do
-					if id == "x" then
-						found = true
-					end
+				-- The view's subscription to the sink and the upstream's fire in undefined order, so an update under
+				-- the old key may come first. The subscription made under the new key does not receive this emit.
+				if events[1] == "updated usb" then
+					table.remove(events, 1)
 				end
-				assert.is_true(found)
+				assert.same({ "removed usb", "added bt" }, events)
+				assert.equals(sink, by_conn:get("bt"))
+				assert.equals(1, own)
+				assert.is_false(torn_down)
 			end)
 
-			it("fires removals for output ids dropped from new mapping", function()
-				local item_a = make_item("a", { "x", "y" })
-				local flat = obs:flatmap(function(item)
-					local result = {}
-					for _, v in ipairs(item.state) do
-						result[#result + 1] = make_item(v, item.id)
-					end
-					return result
+			it("raises an error when two upstream keys produce the same output key", function()
+				obs:flatmap(function(_, s)
+					return { [s.state] = s }
 				end)
-				add(item_a)
+				add(make_item("a", "bt"))
 
-				local removed_ids = {}
-				flat.removals:subscribe(function(event)
-					local id = event.id
-					removed_ids[#removed_ids + 1] = id
+				assert.has_error(function()
+					add(make_item("b", "bt"))
 				end)
-
-				update("a", { "x" })
-
-				assert.equals(1, #removed_ids)
-				assert.equals("y", removed_ids[1])
-			end)
-
-			it("fires additions for output ids new in updated mapping", function()
-				local item_a = make_item("a", { "x" })
-				local flat = obs:flatmap(function(item)
-					local result = {}
-					for _, v in ipairs(item.state) do
-						result[#result + 1] = make_item(v, item.id)
-					end
-					return result
-				end)
-				add(item_a)
-
-				local added_ids = {}
-				flat.additions:subscribe(function(event)
-					local item = event.value
-					added_ids[#added_ids + 1] = item.id
-				end)
-
-				update("a", { "x", "z" })
-
-				assert.equals(1, #added_ids)
-				assert.equals("z", added_ids[1])
-			end)
-
-			it("does not fire additions or removals for unchanged ids", function()
-				local item_a = make_item("a", { "x", "y" })
-				local flat = obs:flatmap(function(item)
-					local result = {}
-					for _, v in ipairs(item.state) do
-						result[#result + 1] = make_item(v, item.id)
-					end
-					return result
-				end)
-				add(item_a)
-
-				local add_count, remove_count = 0, 0
-				flat.additions:subscribe(function()
-					add_count = add_count + 1
-				end)
-				flat.removals:subscribe(function()
-					remove_count = remove_count + 1
-				end)
-
-				update("a", { "x", "y" })
-
-				assert.equals(0, add_count)
-				assert.equals(0, remove_count)
 			end)
 		end)
 
-		describe("removals", function()
-			it("fires for each output item when source is removed", function()
-				local flat = obs:flatmap(function(item)
+		describe("a collision during an update", function()
+			it("raises before changing the view", function()
+				local a = make_item("a", "x")
+				add(a)
+				add(make_item("b", "y"))
+				local by_state = obs:flatmap(function(_, s)
+					return { [s.state] = s }
+				end)
+
+				assert.has_error(function()
+					a:emit("y")
+				end)
+				assert.equals(a, by_state:get("x"))
+			end)
+		end)
+
+		describe("a mapper returning Subscribables", function()
+			it("keeps the first result for a surviving key, and follows its emits", function()
+				local input = make_item("mic", 1)
+				add(input)
+				local calls = 0
+				local flat = obs:flatmap(function(key, item)
+					calls = calls + 1
 					return {
-						make_item(item.id .. "_1", item.state),
-						make_item(item.id .. "_2", item.state),
+						[key] = item:map(function(state)
+							return state * 10
+						end),
 					}
 				end)
-				add(make_item("a", 1))
-
-				local removed_ids = {}
-				flat.removals:subscribe(function(event)
-					local id = event.id
-					removed_ids[#removed_ids + 1] = id
+				local first = flat:get("mic")
+				local seen = {}
+				flat.updates:subscribe(function(event)
+					seen[#seen + 1] = event.value.state
 				end)
 
-				remove("a")
+				input:emit(2)
+				input:emit(3)
 
-				assert.equals(2, #removed_ids)
+				assert.equals(3, calls)
+				assert.equals(first, flat:get("mic"))
+				assert.same({ 20, 30 }, seen)
 			end)
 
-			it("does not fire for output items of a different source", function()
-				local flat = obs:flatmap(function(item)
-					return { make_item(item.id .. "_1", item.state) }
+			it("drops a key whose result is torn down elsewhere, and adds it again on the next update", function()
+				local flat = obs:flatmap(function(key, item)
+					return { [key] = make_item(key .. "_out", item.state) }
 				end)
 				add(make_item("a", 1))
-				add(make_item("b", 2))
+				local events = record(flat)
 
-				local removed_ids = {}
-				flat.removals:subscribe(function(event)
-					local id = event.id
-					removed_ids[#removed_ids + 1] = id
+				class.teardown(flat:get("a"))
+				update("a", 2)
+
+				assert.same({ "removed a", "added a" }, events)
+				assert.is_not_nil(flat:get("a"))
+			end)
+		end)
+
+		describe("passing upstream items through", function()
+			it("follows the item's emits once, without re-emitting on the item", function()
+				local item = make_item("a", 1)
+				add(item)
+				local flat = obs:flatmap(function(key, x)
+					return { [key] = x }
+				end)
+				local updates = 0
+				flat.updates:subscribe(function()
+					updates = updates + 1
+				end)
+				local own = 0
+				item:subscribe(function()
+					own = own + 1
 				end)
 
-				remove("a")
+				item:emit(2)
 
-				assert.equals(1, #removed_ids)
-				assert.equals("a_1", removed_ids[1])
+				assert.equals(1, updates)
+				assert.equals(1, own)
+				assert.equals(item, flat:get("a"))
 			end)
 		end)
 	end)

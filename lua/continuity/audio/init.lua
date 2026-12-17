@@ -43,7 +43,7 @@ local Audio = {}
 ---and rebind to new concrete handles.
 
 ---@class AudioHandleProxyInternal: AudioHandleProxy, ReadyAwareInternal<AudioState>
----@field rebind       fun (self, id: string, new_state: AudioState, meta?: AudioDeviceMeta, collection_inst: Observable<DeviceHandle>, collection_device_handles: DeviceHandles)
+---@field rebind       fun (self, id: string, new_state: AudioState, meta?: AudioDeviceMeta, collection_inst: Observable<string, DeviceHandle>, collection_device_handles: DeviceHandles)
 
 ---@class DeviceHandle: AudioHandle, Removable A source or sink which represents a specific device,
 ---and thus is inherently transient.
@@ -146,7 +146,7 @@ local AudioProxyHandle = class.new("AudioHandleProxy"):with(ReadyAware):with(Con
 		---@param id string
 		---@param new_state AudioState
 		---@param meta AudioDeviceMeta?
-		---@param collection_inst Observable<DeviceHandle>
+		---@param collection_inst Observable<string, DeviceHandle>
 		---@param collection_device_handles DeviceHandles
 		rebind = function(self, id, new_state, meta, collection_inst, collection_device_handles)
 			-- Always sync to the collection: creates handle if absent, updates state/meta if present.
@@ -206,11 +206,11 @@ local capture = AudioProxyHandle({ id = "Capture" })
 Audio.Capture = capture
 
 local bind_inputs, bind_sinks, bind_sources
----@type Observable<SinkInputHandle>
+---@type Observable<string, SinkInputHandle>
 Audio.inputs, bind_inputs = inputs_mod.new()
----@type Observable<SinkHandle>
+---@type Observable<string, SinkHandle>
 Audio.sinks, bind_sinks = devices_mod.new()
----@type Observable<SourceHandle>
+---@type Observable<string, SourceHandle>
 Audio.sources, bind_sources = devices_mod.new()
 
 ---@param opts? AudioOpts

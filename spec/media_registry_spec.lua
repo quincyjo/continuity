@@ -1336,15 +1336,17 @@ describe("registry", function()
 		end)
 
 		describe("removal", function()
-			it("fires callback with source_id on remove", function()
+			it("fires callback once, with no argument, on remove", function()
 				registrar.add("src:1", "source", {})
 				local source = reg:all()[1]
-				local received_id
-				source.removal:subscribe(function(id)
-					received_id = id
+				local calls, nargs = 0, nil
+				source.removal:subscribe(function(...)
+					calls = calls + 1
+					nargs = select("#", ...)
 				end)
 				registrar.remove("src:1")
-				assert.equals("src:1", received_id)
+				assert.equals(1, calls)
+				assert.equals(0, nargs)
 			end)
 
 			it("does not fire again on a second remove (no-op)", function()
@@ -1361,34 +1363,38 @@ describe("registry", function()
 		end)
 
 		describe("deprecated on_removed/weak_on_removed", function()
-			it("on_removed delegates to removal:subscribe", function()
+			it("on_removed calls cb with the source id when removal fires", function()
 				registrar.add("src:1", "source", {})
 				local source = reg:all()[1]
-				local via_shim, via_removal
+				local via_shim
+				local via_removal = 0
 				source:on_removed(function(id)
 					via_shim = id
 				end)
-				source.removal:subscribe(function(id)
-					via_removal = id
+				source.removal:subscribe(function()
+					via_removal = via_removal + 1
 				end)
 				registrar.remove("src:1")
 				assert.equals("src:1", via_shim)
-				assert.equals(via_shim, via_removal)
+				assert.equals(1, via_removal)
 			end)
 
-			it("weak_on_removed delegates to removal:weak_subscribe", function()
+			it("weak_on_removed calls a held cb with the source id when removal fires", function()
 				registrar.add("src:1", "source", {})
 				local source = reg:all()[1]
-				local via_shim, via_removal
-				source:weak_on_removed(function(id)
+				local via_shim
+				local via_removal = 0
+				local cb = function(id)
 					via_shim = id
-				end)
-				source.removal:weak_subscribe(function(id)
-					via_removal = id
-				end)
+				end
+				local removal_cb = function()
+					via_removal = via_removal + 1
+				end
+				source:weak_on_removed(cb)
+				source.removal:weak_subscribe(removal_cb)
 				registrar.remove("src:1")
 				assert.equals("src:1", via_shim)
-				assert.equals(via_shim, via_removal)
+				assert.equals(1, via_removal)
 			end)
 		end)
 

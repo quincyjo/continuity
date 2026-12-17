@@ -13,7 +13,7 @@ local function make_observable()
 	local obs = Observable()
 	return obs,
 		function(item)
-			obs:add(item)
+			obs:add(item.id, item)
 		end,
 		function(id, state)
 			obs:update(id, state)

@@ -31,8 +31,9 @@
 ---@field readyaware    ReadyAwareClass
 ---@field removable     RemovableClass
 ---@field subscribable  SubscribableClass
----@field of            fun(inst: table): CombinableClass<any>?
----@field teardown      fun(inst: table)
+---@field of            fun(inst: any): CombinableClass<any>?
+---@field instance_of   fun<T>(inst: any, cls: CombinableClass<T>): boolean, T
+---@field teardown      fun(inst: any)
 local Class = setmetatable({}, {
 	__index = function(self, k)
 		local mod = require("continuity.class." .. k)
@@ -214,16 +215,36 @@ function Class.new(name)
 	}, BuilderMT)
 end
 
---- Resolves the finalized class table for an instance, if it has one.
----@param inst table
+--- Resolves the finalized class table for an instance, if it has one. Returns nil for nil or a non-table value.
+---@param inst any
 ---@return CombinableClass<any>?
 function Class.of(inst)
+	if type(inst) ~= "table" then
+		return nil
+	end
 	return inst._class
 end
 
---- Tears an instance down through its class's full teardown chain. Does nothing for a value that was not built by
---- the class system.
----@param inst table
+--- Whether `inst` was built by `cls` or by a class that has `cls` as an ancestor (via `:extends`, `:with` or
+--- `class.union`). Classes are matched by name. False for nil, a non-table value, or a table not built by the class
+--- system. The second value is `inst`, typed as `cls`'s instance type, when the first is true, and nil otherwise.
+---@generic T
+---@param inst any
+---@param cls CombinableClass<T>
+---@return boolean, T?
+---@return_overload true, T
+---@return_overload false, nil
+function Class.instance_of(inst, cls)
+	local inst_cls = Class.of(inst)
+	if inst_cls and (inst_cls.name == cls.name or inst_cls._super_classes[cls.name] ~= nil) then
+		return true, inst
+	end
+	return false, nil
+end
+
+--- Tears an instance down through its class's full teardown chain. Does nothing for nil, a non-table value, or a
+--- table that was not built by the class system.
+---@param inst any
 function Class.teardown(inst)
 	local cls = Class.of(inst)
 	if cls then

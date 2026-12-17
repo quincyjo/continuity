@@ -19,6 +19,57 @@ describe("DebouncedSubscriptions", function()
 		return gears._created[1]
 	end
 
+	describe("subscribing during delivery", function()
+		it("a callback added during a delivery first receives the next one", function()
+			local late_calls = 0
+			local late = {}
+			local first = true
+			debounced:add(function()
+				if not first then
+					return
+				end
+				first = false
+				for i = 1, 50 do
+					-- Capturing `i` keeps each closure distinct (Lua 5.3 may reuse a closure with identical upvalues).
+					late[i] = function()
+						late_calls = late_calls + 1 + 0 * i
+					end
+					debounced:weak_add(late[i])
+				end
+			end)
+
+			debounced:fire("x")
+			timer():fire()
+			assert.equals(0, late_calls)
+
+			debounced:fire("y")
+			timer():fire()
+			assert.equals(50, late_calls)
+		end)
+
+		it("a callback that raises during a delivery does not hold back later subscriptions", function()
+			-- Keeps the pool non-empty, so unsubscribing the raising callback does not stop the timer.
+			debounced:add(function() end)
+			local unsub_bad = debounced:add(function()
+				error("boom")
+			end)
+			debounced:fire("x")
+			assert.has_error(function()
+				timer():fire()
+			end)
+			unsub_bad()
+
+			local calls = 0
+			debounced:add(function()
+				calls = calls + 1
+			end)
+			debounced:fire("y")
+			timer():fire()
+
+			assert.equals(1, calls)
+		end)
+	end)
+
 	describe("add", function()
 		it("returns an unsub function", function()
 			local unsub = debounced:add(function() end)

@@ -146,6 +146,36 @@ describe("audio.inputs registry", function()
 			assert.is_false(inst:all()[1].state.muted) -- unchanged
 		end)
 
+		-- Scenario: a volume change reaches the inputs list through the handle (plan M1).
+		it("reaches the collection's updates once, through the handle's own emit", function()
+			local handle = inst:get("263")
+			local events = {}
+			inst.updates:subscribe(function(event)
+				events[#events + 1] = event
+			end)
+			local own = {}
+			handle:subscribe(function(state)
+				own[#own + 1] = state
+			end)
+			handles.update("263", { level = 60 })
+			assert.equals(1, #events)
+			assert.equals("263", events[1].id)
+			assert.equals(handle, events[1].value)
+			assert.equals(1, #own)
+			assert.equals(60, own[1].level)
+			assert.equals(60, handle.state.level)
+		end)
+
+		it("reaches the collection when the handle emits directly", function()
+			local handle = inst:get("263")
+			local count = 0
+			inst.updates:subscribe(function()
+				count = count + 1
+			end)
+			handle:emit({ level = 10, muted = true })
+			assert.equals(1, count)
+		end)
+
 		it("fires per-handle subscribe callback when state changes", function()
 			local received
 			inst:all()[1]:subscribe(function(s)
